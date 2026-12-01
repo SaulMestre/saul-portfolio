@@ -8,7 +8,8 @@ public static class ProjectEndpoints
 {
     public static void MapProjectEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/portfolio/projects").WithRequestTimeout(TimeSpan.FromSeconds(5));
+        var group = app.MapGroup("/api/portfolio/projects");
+        group.WithRequestTimeout(TimeSpan.FromSeconds(5));
         group.MapGet("", List);
         group.MapGet("/{id}", Get);
     }
