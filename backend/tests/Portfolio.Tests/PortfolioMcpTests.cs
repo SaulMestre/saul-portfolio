@@ -1,0 +1,90 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Xunit;
+
+namespace Portfolio.Tests;
+
+public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
+    : IClassFixture<WebApplicationFactory<Program>>
+{
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    public async Task DiscoversReadOnlyToolsAndReturnsHttpEquivalentResults(string locale)
+    {
+        using var http = factory.CreateClient();
+        await using var client = await ConnectAsync(http);
+        var tools = await client.ListToolsAsync(new ListToolsRequestParams());
+        Assert.Equal(2, tools.Tools.Count);
+        Assert.All(tools.Tools, tool =>
+        {
+            Assert.True(tool.Annotations?.ReadOnlyHint is true);
+            Assert.True(tool.Annotations?.DestructiveHint is false);
+            Assert.True(tool.Annotations?.OpenWorldHint is false);
+            Assert.True(tool.Annotations?.IdempotentHint is true);
+            Assert.NotNull(tool.OutputSchema);
+        });
+
+        var listTool = Assert.Single(tools.Tools, tool => tool.Name == "list_projects");
+        Assert.True(listTool.InputSchema.GetProperty("properties").TryGetProperty("locale", out _));
+        var detailsTool = Assert.Single(tools.Tools, tool => tool.Name == "get_project_details");
+        Assert.True(detailsTool.InputSchema.GetProperty("properties").TryGetProperty("project_id", out _));
+
+        var list = await client.CallToolAsync("list_projects", new Dictionary<string, object?>
+        {
+            ["locale"] = locale
+        });
+        var httpList = await http.GetFromJsonAsync<JsonElement>($"/api/portfolio/projects?locale={locale}");
+        AssertEquivalent(httpList, list);
+
+        var detail = await client.CallToolAsync("get_project_details", new Dictionary<string, object?>
+        {
+            ["locale"] = locale,
+            ["project_id"] = "professional-portfolio"
+        });
+        var httpDetail = await http.GetFromJsonAsync<JsonElement>(
+            $"/api/portfolio/projects/professional-portfolio?locale={locale}");
+        AssertEquivalent(httpDetail, detail);
+    }
+
+    [Theory]
+    [InlineData("list_projects", "fr", null)]
+    [InlineData("get_project_details", "fr", "professional-portfolio")]
+    [InlineData("get_project_details", "en", "INVALID")]
+    [InlineData("get_project_details", "en", "missing")]
+    public async Task RejectsInvalidOrUnknownProjectQueries(string name, string locale, string? id)
+    {
+        using var http = factory.CreateClient();
+        await using var client = await ConnectAsync(http);
+        var arguments = new Dictionary<string, object?> { ["locale"] = locale };
+        if (id is not null)
+        {
+            arguments["project_id"] = id;
+        }
+
+        var result = await client.CallToolAsync(name, arguments);
+        Assert.True(result.IsError is true);
+        Assert.Null(result.StructuredContent);
+        Assert.NotEmpty(Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
+    private static async Task<McpClient> ConnectAsync(HttpClient http) =>
+        await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+            TransportMode = HttpTransportMode.StreamableHttp
+        }, http));
+
+    private static void AssertEquivalent(JsonElement expected, CallToolResult result)
+    {
+        Assert.False(result.IsError is true);
+        var structured = Assert.IsType<JsonElement>(result.StructuredContent);
+        Assert.True(JsonElement.DeepEquals(expected, structured));
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content));
+        using var document = JsonDocument.Parse(text.Text);
+        Assert.True(JsonElement.DeepEquals(expected, document.RootElement));
+    }
+}
