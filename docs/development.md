@@ -126,9 +126,23 @@ module is not useful evidence that a behavioral regression test works.
 For connector-only development without a local executable checkout, CI is
 the verification environment. Open a draft for the complete candidate and
 check the exact head's results before marking it ready or asking the owner
-to review. Never claim a pending run passed. Formatting runs after the
-functional checks and still fails the required frontend job on violations.
-Its exact generated patch is retained on failure. No check, coverage floor,
+to review. Never claim a pending run passed. Formatting runs immediately after the locked dependency restore and formatter
+archive preparation, before lint, build and browser tests. It still fails the
+required frontend job on violations. Its exact generated patch is retained on
+failure. The frontend job retains the exact locked Prettier npm tarball as the
+`locked-frontend-formatter` artifact for seven days, after verifying SHA-512
+against package-lock.json. No repository credentials or source files are
+included in that archive.
+
+For connector-only development, download the archive from a successful trusted
+CI run and compare its SHA-512 with the current lockfile entry for
+`node_modules/prettier` before extraction. Extract into a temporary directory
+outside the checkout. Use `node <temporary-directory>/package/bin/prettier.cjs`
+with `--config frontend/.prettierrc.json --write` followed by `--check` on the
+changed frontend files, using their original paths and the repository ignore
+configuration. Do not execute an unverified archive or commit the formatter.
+If the archive expires, retrieve it from a newer successful run. This isolated
+formatter does not replace npm ci, typechecking, builds or test execution. No check, coverage floor,
 dependency lock or branch-protection requirement is relaxed.
 
 The development-only component reference is available at /es/design-system
