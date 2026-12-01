@@ -11,6 +11,9 @@ flowchart LR
     Visitor[Visitor browser] --> Web[Next.js frontend]
     Admin[Owner browser] --> Web
     Web --> API[ASP.NET Core API]
+    Hosts[Compatible AI assistants] --> MCP[Public MCP transport]
+    MCP --> Application
+    Hosts -. renders .-> Views[Embedded React views]
     API --> Application[Application use cases]
     Application --> Domain[Domain]
     Infrastructure[Infrastructure adapters] -. implements ports .-> Application
@@ -55,6 +58,35 @@ A single modular backend host is sufficient. Implement modules only as their
 feature specifications require. Publish real contracts using OpenAPI. No
 database, provider integration or admin endpoints are required for the
 initial health endpoint.
+
+## AI-native interoperability (target)
+
+The web, integrated assistant and external AI hosts are independent entry
+points to the same approved portfolio capabilities. MCP is an inbound
+transport, not a second application core or a replacement for the web chat.
+
+- Public MCP tools expose only bounded read operations for approved profile,
+  project, experience, skills and contact content. They delegate to the
+  same Application contracts as HTTP and the integrated conversational engine.
+- MCP Apps resources render interactive React views in compatible hosts.
+  Keep shared presentation components independent of Next.js routing,
+  host bridge APIs and network transport. Host-specific wrappers own
+  lifecycle, tool invocation, theme adaptation and navigation.
+- Provide useful structured/text results independently of embedded UI.
+  Unsupported hosts and unavailable assistants must not prevent public browsing.
+- Prefer the existing ASP.NET Core host for MCP transport. Choose the supported
+  SDK, UI packaging and deployment details in the feature plan after verifying
+  host requirements and compatibility. Additional runtime services require an ADR.
+- Public MCP access is separate from administration and private chat state.
+  Validate publication status, schemas, payload sizes, resource policies,
+  rate limits and safe links on the appropriate server/host boundaries.
+- Protocol tests, embedded-view tests and real ChatGPT/Claude smoke tests are
+  release criteria for any compatibility claim. Directory listing and visitor
+  onboarding are separate from transport implementation.
+
+References: [MCP Apps SDK](https://github.com/modelcontextprotocol/ext-apps),
+[OpenAI Apps SDK](https://developers.openai.com/apps-sdk/),
+[Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 ## Product capabilities (future)
 
