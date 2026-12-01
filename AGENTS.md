@@ -18,6 +18,7 @@ Before making any change, read:
 - Use small English-named branches and pull requests. Do not merge on behalf of the owner or bypass required checks.
 - Keep tests-first development, but include the implementation and its tests in a coherent, typecheckable candidate before opening a PR. Do not publish deliberately missing modules merely to produce a red CI run. When local execution is available, run the actual formatter, lint, typecheck and relevant tests before pushing. If unavailable, use a draft PR for CI validation and present it for owner review only after the required checks pass on the current head. Disclose unverified results; do not ask the owner to diagnose failed checks.
 - For changes beyond a small fix, confirm that requirements, plan and tasks exist and are approved before implementation. If a rule conflicts with the constitution, stop that conflicting change and document the conflict.
+- For public capabilities, preserve the three independent interaction surfaces and shared application contracts. Use standard MCP/MCP Apps with host-neutral React views, bounded read-only tools and useful non-UI fallbacks. Verify real host behavior before claiming compatibility; never expose private knowledge or sessions through MCP.
 - Follow the PR checklist and record limitations. Update architecture documentation only when a decision or implementation changes.
 
 ## Spec Kit
