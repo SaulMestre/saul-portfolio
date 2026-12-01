@@ -35,7 +35,7 @@ jobs:
           source = 'using ModelContextProtocol.Server;\n' + source
           source = source.replace("var app = builder.Build();", "builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<ProbeTools>();\nvar app = builder.Build();")
           source = source.replace("app.Run();", 'app.MapMcp("/mcp");\napp.Run();')
-          source += '\n[McpServerToolType]\npublic static class ProbeTools\n{\n    [McpServerTool]\n    public static string Echo(string value) => value;\n}\n'
+          source += '\n[McpServerToolType]\npublic sealed class ProbeTools\n{\n    [McpServerTool]\n    public static string Echo(string value) => value;\n}\n'
           path.write_text(source)
           PY
           dotnet build backend/Portfolio.slnx --no-restore --configuration Release
