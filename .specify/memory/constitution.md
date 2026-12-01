@@ -1,13 +1,13 @@
 <!--
 Sync Impact Report
-- Proposed revision: 1.1.0 -> 1.2.0 (MINOR: adds AI-native interoperability).
-- Preserves all existing engineering, security, English-language and quality principles.
-- Adds Section XV: three independent interaction surfaces, shared capabilities,
-  MCP, MCP Apps, host-neutral React, safe public tools and interoperability verification.
-- Align product brief, architecture and agent instructions; future feature plans
-  must include host compatibility, security, fallback and reproducible tests.
-- Managed Spec Kit templates and manifests remain unchanged.
-- No runtime implementation, host testing or directory publication is claimed.
+- Proposed revision: 1.2.0 -> 2.0.0 (MAJOR: changes binding coverage floor).
+- Motivation: the bootstrap's 100% floor is disproportionate for a growing
+  application; coverage is a minimum safeguard, not a substitute for meaningful tests.
+- New floor: 85% backend executable lines; 85% frontend lines, statements,
+  functions and branches, measured independently. Critical behavior remains mandatory.
+- Align Vitest, backend coverage reporting, development docs and agent guidance.
+- No source exclusions, skipped tests, security changes or branch protection changes.
+- Historical specifications retain the thresholds used at their verification date.
 -->
 
 # Saül Portfolio Constitution
@@ -387,8 +387,14 @@ Do not use raw backend error text as user-facing copy.
   tests to obtain a green build. Quarantined flaky tests require a tracked
   reason and remediation plan.
 - Measure coverage from CI, emphasizing critical paths. Do not confuse line
-  coverage with quality. The foundation plan sets an initial threshold and
-  a non-regression policy once a baseline exists.
+  coverage with quality. CI MUST enforce at least 85% of backend executable
+  lines and at least 85% separately for frontend lines, statements, functions
+  and branches. This replaces the initial bootstrap floor. Preserve meaningful
+  existing tests and require explicit coverage of critical security, validation,
+  publication, business and integration behaviors regardless of aggregate coverage.
+  Review material regressions; never delete tests or exclude relevant application
+  source simply to satisfy the floor. Further floor changes require owner-approved
+  governance and a dedicated PR.
 
 ### Mandatory CI checks once configured
 1. Clean, reproducible dependency restore from committed lockfiles.
@@ -504,4 +510,4 @@ new/expanded principles, PATCH for non-breaking clarification. Changes
 require owner approval. The Spec Kit templates, CI rules and agent
 instructions must remain aligned; documentation alone is not enforcement.
 
-**Version**: 1.2.0 (proposed) | **Ratified**: Pending owner review | **Last Amended**: 2026-12-01
+**Version**: 2.0.0 (proposed) | **Ratified**: Pending owner review | **Last Amended**: 2026-12-01

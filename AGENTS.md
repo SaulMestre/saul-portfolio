@@ -14,6 +14,7 @@ Before making any change, read:
 - Keep frontend code feature-oriented; use one source of truth for each piece of state.
 - Never commit secrets, private prompts, real visitor conversations, unapproved personal facts or proprietary code from other projects. Use synthetic examples.
 - Write and run relevant tests, format and lint code, check strict typing and build the affected projects. Report commands and actual results; do not claim unexecuted checks passed.
+- Enforce the constitution's 85% minimum per frontend coverage metric and for backend executable lines. Preserve existing tests and explicitly test critical security, validation, publication, business and integration behavior; do not treat aggregate coverage as proof of correctness.
 - Preserve security, accessibility, localization, performance and error states. Review public-facing AI outputs and events against the constitution.
 - Use small English-named branches and pull requests. Do not merge on behalf of the owner or bypass required checks.
 - Keep tests-first development, but include the implementation and its tests in a coherent, typecheckable candidate before opening a PR. Do not publish deliberately missing modules merely to produce a red CI run. When local execution is available, run the actual formatter, lint, typecheck and relevant tests before pushing. If unavailable, use a draft PR for CI validation and present it for owner review only after the required checks pass on the current head. Disclose unverified results; do not ask the owner to diagnose failed checks.

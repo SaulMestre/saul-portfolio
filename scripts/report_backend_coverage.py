@@ -14,5 +14,15 @@ if not 0 <= covered <= lines or lines == 0 or covered == 0:
     raise SystemExit("No valid nonzero application coverage")
 print(f"Backend line coverage: {100 * covered / lines:.2f}% ({covered}/{lines})")
 
-if 100 * covered / lines < 100:
-    raise SystemExit("Backend line coverage regressed below the initial 100% baseline")
+MINIMUM_LINE_COVERAGE = 85
+
+if 100 * covered < MINIMUM_LINE_COVERAGE * lines:
+    missing = {}
+    for source in root.findall(".//class"):
+        filename = source.attrib["filename"]
+        for line in source.findall("./lines/line"):
+            if int(line.attrib["hits"]) == 0:
+                missing.setdefault(filename, set()).add(int(line.attrib["number"]))
+    for filename, numbers in sorted(missing.items()):
+        print(f"Uncovered {filename}: {', '.join(map(str, sorted(numbers)))}", flush=True)
+    raise SystemExit(f"Backend line coverage below {MINIMUM_LINE_COVERAGE}% minimum")
