@@ -1,8 +1,18 @@
 import { expect, test } from "@playwright/test";
 
 const locales = [
-  { path: "es", heading: "Pregúntame", projects: "Proyectos destacados", empty: "Los proyectos se publicarán próximamente." },
-  { path: "en", heading: "Ask me", projects: "Featured projects", empty: "Projects will be published soon." },
+  {
+    path: "es",
+    heading: "Pregúntame",
+    projects: "Proyectos destacados",
+    empty: "Los proyectos se publicarán próximamente.",
+  },
+  {
+    path: "en",
+    heading: "Ask me",
+    projects: "Featured projects",
+    empty: "Projects will be published soon.",
+  },
 ] as const;
 
 for (const locale of locales) {
@@ -33,7 +43,9 @@ for (const locale of locales) {
         expect(positions).toHaveLength(3);
         expect(positions[0]).toBeLessThan(positions[1]);
         expect(positions[1]).toBeLessThan(positions[2]);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
       }
     });
   }
