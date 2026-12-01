@@ -8,6 +8,11 @@ export function isLocale(value: string): value is Locale {
 
 type Messages = {
   heading: string;
+  homeHeading: string;
+  questionLabel: string;
+  questionUnavailable: string;
+  featuredProjectsHeading: string;
+  featuredProjectsEmpty: string;
   description: string;
   languageLabel: string;
   alternateLanguage: string;
@@ -22,6 +27,11 @@ type Messages = {
 export const messages = {
   es: {
     heading: "Portfolio en desarrollo",
+    homeHeading: "Pregúntame",
+    questionLabel: "¿Qué quieres saber sobre mí?",
+    questionUnavailable: "El asistente todavía no está disponible.",
+    featuredProjectsHeading: "Proyectos destacados",
+    featuredProjectsEmpty: "Los proyectos se publicarán próximamente.",
     description: "Esta es la base técnica del portfolio.",
     languageLabel: "Idioma",
     alternateLanguage: "English",
@@ -34,6 +44,11 @@ export const messages = {
   },
   en: {
     heading: "Portfolio in development",
+    homeHeading: "Ask me",
+    questionLabel: "What would you like to know about me?",
+    questionUnavailable: "The assistant is not available yet.",
+    featuredProjectsHeading: "Featured projects",
+    featuredProjectsEmpty: "Projects will be published soon.",
     description: "This is the technical foundation of the portfolio.",
     languageLabel: "Language",
     alternateLanguage: "Español",
