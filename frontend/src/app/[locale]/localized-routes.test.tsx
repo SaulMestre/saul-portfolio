@@ -32,8 +32,8 @@ describe("Localized routes", () => {
   });
 
   it.each([
-    ["es", "Portfolio en desarrollo"],
-    ["en", "Portfolio in development"],
+    ["es", "Pregúntame"],
+    ["en", "Ask me"],
   ])("renders the %s home page", async (locale, title) => {
     render(await HomePage({ params: params(locale) }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
