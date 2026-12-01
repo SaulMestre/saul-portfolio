@@ -1,0 +1,121 @@
+name: Prepare MCP dependency proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/prepare-mcp-dependencies.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          global-json-file: global.json
+      - name: Resolve backend SDK and lockfiles
+        run: |
+          dotnet add backend/src/Portfolio.Api/Portfolio.Api.csproj package ModelContextProtocol.AspNetCore --version 2.4.0 --no-restore
+          dotnet restore backend/Portfolio.slnx --force-evaluate -p:RestoreLockedMode=false
+          dotnet restore backend/Portfolio.slnx --locked-mode
+          dotnet list backend/Portfolio.slnx package --vulnerable --include-transitive
+      - name: Compile isolated MCP transport proof
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("backend/src/Portfolio.Api/Program.cs")
+          source = path.read_text()
+          source = 'using ModelContextProtocol.Server;\n' + source
+          source = source.replace("var app = builder.Build();", "builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<ProbeTools>();\nvar app = builder.Build();")
+          source = source.replace("app.Run();", 'app.MapMcp("/mcp");\napp.Run();')
+          source += '\n[McpServerToolType]\npublic static class ProbeTools\n{\n    [McpServerTool]\n    public static string Echo(string value) => value;\n}\n'
+          path.write_text(source)
+          PY
+          dotnet build backend/Portfolio.slnx --no-restore --configuration Release
+          git restore -- backend/src/Portfolio.Api/Program.cs
+      - name: Resolve frontend bridge and build tooling
+        working-directory: frontend
+        run: |
+          npm view @modelcontextprotocol/ext-apps@2.0.4 version license engines peerDependencies --json
+          npm view vite-plugin-singlefile@2.3.4 version license peerDependencies --json
+          npm install --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund @modelcontextprotocol/ext-apps@2.0.4 '@modelcontextprotocol/client@^2.0.0' 'zod@^4.2.0'
+          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund vite@8.3.8 vite-plugin-singlefile@2.3.4
+          npm ci
+          npm audit --audit-level=high
+          npm ls @modelcontextprotocol/ext-apps @modelcontextprotocol/client zod vite vite-plugin-singlefile
+      - name: Bundle isolated React MCP Apps proof
+        working-directory: frontend
+        run: |
+          mkdir -p .mcp-dependency-probe
+          cat > .mcp-dependency-probe/index.html <<'EOF'
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><title>SDK proof</title></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>
+          EOF
+          cat > .mcp-dependency-probe/main.tsx <<'EOF'
+          import React from "react";
+          import { createRoot } from "react-dom/client";
+          import { useApp } from "@modelcontextprotocol/ext-apps/react";
+          function Probe() {
+            const { app, error } = useApp({
+              appInfo: { name: "SDK proof", version: "1.0.0" },
+              capabilities: {},
+              onAppCreated: (instance) => {
+                instance.ontoolresult = async () => {};
+              },
+            });
+            return <div>{error ? "Unavailable" : app ? "Connected" : "Connecting"}</div>;
+          }
+          createRoot(document.getElementById("root")!).render(<Probe />);
+          EOF
+          cat > .mcp-dependency-probe/vite.config.mts <<'EOF'
+          import { defineConfig } from "vite";
+          import { viteSingleFile } from "vite-plugin-singlefile";
+          export default defineConfig({ plugins: [viteSingleFile()] });
+          EOF
+          ./node_modules/.bin/tsc --noEmit --strict --skipLibCheck --esModuleInterop --module esnext --moduleResolution bundler --target es2022 --jsx react-jsx .mcp-dependency-probe/main.tsx
+          ./node_modules/.bin/vite build .mcp-dependency-probe --config .mcp-dependency-probe/vite.config.mts
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          class ResourceCheck(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "script" and "src" in attrs:
+                      raise ValueError("External script in bundle")
+                  if tag == "link" and attrs.get("rel") == "stylesheet":
+                      raise ValueError("External stylesheet in bundle")
+          output = Path(".mcp-dependency-probe/dist")
+          files = [p for p in output.rglob("*") if p.is_file()]
+          assert files == [output / "index.html"], files
+          html = files[0].read_text()
+          assert "<script" in html
+          ResourceCheck().feed(html)
+          print("Self-contained HTML:", files[0].stat().st_size, "bytes")
+          PY
+          rm -rf .mcp-dependency-probe
+      - name: Record exact generated dependency diff
+        run: |
+          git diff -- frontend/package.json frontend/package-lock.json backend
+          git diff --name-only
+          for file in $(git diff --name-only); do
+            git hash-object "$file"
+            sha256sum "$file"
+          done
+      - name: Retain generated manifests
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcp-dependency-manifests
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+            backend/src/Portfolio.Api/Portfolio.Api.csproj
+            backend/**/packages.lock.json
+          if-no-files-found: error
+          retention-days: 7
