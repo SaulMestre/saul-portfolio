@@ -97,11 +97,13 @@ These measurements describe the small bootstrap only. CI also confirmed that
 TypeScript rejects TS2322 and both frontend and backend test runners reject
 deliberately failing fixtures. The npm audit reported zero known vulnerabilities.
 
-The initial coverage floors match the verified baseline: 100% for all four
-frontend metrics and backend lines. Do not lower floors or exclude relevant
-source merely to pass CI. As the application grows, any evidence-based
-adjustment must be explicitly justified in an approved specification and PR,
-preserving critical-path and non-regression tests. Coverage is not proof of
+The original bootstrap floors were 100% for all four frontend metrics and
+backend lines. The proposed owner-reviewed coverage policy supersedes those
+floors with 85% per frontend metric and 85% backend executable lines. This is
+a minimum, not a target for reducing coverage. Preserve critical-path and
+non-regression tests, review material regressions and never exclude relevant
+source simply to pass CI. Further floor changes require an approved governance
+amendment and separate PR. Historical verification records remain unchanged. Coverage is not proof of
 correctness. Frontend coverage uses the locked Vitest V8 provider; backend
 coverage uses the locked Microsoft.CodeCoverage collector. Negative fixtures
 are created only in CI and removed after the expected failure.
