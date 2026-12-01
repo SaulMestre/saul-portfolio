@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Proposed revision: 1.0.0 -> 1.1.0 (MINOR: expanded engineering principles).
-- Adds binding English-language conventions, code quality, architectural boundaries,
-  testing and CI gates, frontend state rules, API/data contracts, operational security,
-  conversational engine evaluation, accessibility and release governance.
-- Preserves the original product scope and public/private separation.
-- Spec Kit templates, automated checks and tool configuration must align during foundation implementation.
-- No application code or CI implementation is claimed by this amendment.
+- Proposed revision: 1.1.0 -> 1.2.0 (MINOR: adds AI-native interoperability).
+- Preserves all existing engineering, security, English-language and quality principles.
+- Adds Section XV: three independent interaction surfaces, shared capabilities,
+  MCP, MCP Apps, host-neutral React, safe public tools and interoperability verification.
+- Align product brief, architecture and agent instructions; future feature plans
+  must include host compatibility, security, fallback and reproducible tests.
+- Managed Spec Kit templates and manifests remain unchanged.
+- No runtime implementation, host testing or directory publication is claimed.
 -->
 
 # Saül Portfolio Constitution
@@ -452,6 +453,46 @@ No feature may be declared deployed without verifying the actual environment.
    that duplicate existing capabilities. Pin toolchains appropriately and
    keep supported versions current through reviewed updates.
 
+## XV. AI-native interoperability and embedded interfaces
+
+1. The portfolio MUST support three complementary interaction surfaces: direct
+   web navigation, an optional integrated conversational assistant, and external
+   AI assistants through standard MCP tools and MCP Apps. No visitor may be
+   required to connect an AI account to browse public content.
+2. Design public capabilities API-first and agent-ready. Web, integrated chat
+   and MCP MUST delegate to the same application use cases and authoritative
+   approved content; transport adapters must not duplicate business rules.
+3. Expose a deliberately scoped public MCP interface using maintained,
+   interoperable protocol implementations. Public tools MUST be read-only,
+   bounded, typed and validated, with truthful tool descriptions and structured
+   results. No administration, private knowledge, arbitrary queries, secrets,
+   internal events or visitor sessions may be exposed.
+4. MCP Apps MUST use the open UI resource and host-bridge conventions as the
+   baseline. Reuse host-neutral React presentation components and design tokens
+   where justified; isolate browser, embedded-host and provider-specific
+   adapters. Do not assume every host supports interactive UI.
+5. Every visual tool MUST provide a meaningful text or structured-data fallback
+   for hosts without UI capability. The web and its integrated assistant MUST
+   remain independent of external host availability; web navigation MUST
+   remain usable when any assistant fails.
+6. Preserve host sandbox restrictions and least privilege. Treat tool inputs,
+   tool results and host messages as untrusted; enforce publication policy,
+   request limits, origin checks as applicable, safe links and restrictive
+   resource policies at the appropriate boundaries. Do not expose credentials
+   in embedded resources or rely on tool annotations for authorization.
+7. Validate interoperability using protocol-level tests, an MCP Apps reference
+   host and real ChatGPT and Claude clients before claiming support. Record
+   host, version/date, connection requirements, rendering and tool interaction,
+   fallback behavior and known limitations. Directory publication is a separate
+   verified milestone; a working endpoint does not imply public discoverability.
+8. Keep the integrated assistant optional, grounded and provider-agnostic.
+   Reuse validated public capabilities and React components where appropriate;
+   do not promise equivalent model quality across different hosts or providers.
+9. Add dependencies, runtime services and vendor-specific extensions only after
+   a documented need, license/security review and reproducible build checks.
+   Prefer the existing modular backend; an additional transport runtime requires
+   an ADR and evidence that the simpler approach is insufficient.
+
 ## Governance
 
 This constitution is the highest project-level engineering authority. Specs,
@@ -463,4 +504,4 @@ new/expanded principles, PATCH for non-breaking clarification. Changes
 require owner approval. The Spec Kit templates, CI rules and agent
 instructions must remain aligned; documentation alone is not enforcement.
 
-**Version**: 1.1.0 (proposed) | **Ratified**: Pending owner review | **Last Amended**: 2026-11-25
+**Version**: 1.2.0 (proposed) | **Ratified**: Pending owner review | **Last Amended**: 2026-12-01
