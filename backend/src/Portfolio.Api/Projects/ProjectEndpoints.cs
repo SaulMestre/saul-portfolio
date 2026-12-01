@@ -1,0 +1,35 @@
+using Portfolio.Application.Projects;
+using Portfolio.Domain.Projects;
+
+namespace Portfolio.Api.Projects;
+
+public static class ProjectEndpoints
+{
+    public static void MapProjectEndpoints(this WebApplication app)
+    {
+        var group = app.MapGroup("/api/portfolio/projects");
+        group.MapGet("", List);
+        group.MapGet("/{id}", Get);
+    }
+
+    private static IResult List(string? locale, ProjectQueries queries)
+    {
+        if (locale is null || !ProjectRules.IsValidLocale(locale))
+        {
+            return Results.Problem(statusCode: 400, title: "Invalid locale");
+        }
+
+        return Results.Ok(queries.List(locale));
+    }
+
+    private static IResult Get(string id, string? locale, ProjectQueries queries)
+    {
+        if (locale is null || !ProjectRules.IsValidLocale(locale) || !ProjectRules.IsValidId(id))
+        {
+            return Results.Problem(statusCode: 400, title: "Invalid project query");
+        }
+
+        var project = queries.Get(id, locale);
+        return project is null ? Results.NotFound() : Results.Ok(project);
+    }
+}
