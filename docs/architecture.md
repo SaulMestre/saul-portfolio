@@ -39,6 +39,12 @@ primitives use common tokens. Localization resources start with Spanish and
 English infrastructure; do not publish unreviewed translations. Server data,
 URL state and transient UI state have distinct owners.
 
+The localized home now composes a static conversational entry and featured-project
+section. The entry is disabled and does not collect questions; project cards accept
+approved presentation data without host or routing dependencies. The production
+collection remains empty pending approved content. This does not implement a
+conversational engine or MCP connection. Verification is tracked in feature 004.
+
 ## Backend
 
 Target project names:
