@@ -5,17 +5,17 @@ import { PortfolioShell } from "./portfolio-shell";
 afterEach(cleanup);
 
 describe("PortfolioShell", () => {
-  it("renders the Spanish content without duplicating layout landmarks", () => {
-    render(<PortfolioShell locale="es" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Portfolio en desarrollo");
-    expect(screen.getByText("Esta es la base técnica del portfolio.")).toBeTruthy();
+  it.each([
+    ["es", "Pregúntame", "Proyectos destacados"],
+    ["en", "Ask me", "Featured projects"],
+  ] as const)("renders the %s home in conversational-first order", (locale, title, projects) => {
+    render(<PortfolioShell locale={locale} />);
+    const heading = screen.getByRole("heading", { level: 1, name: title });
+    const field = screen.getByRole("textbox");
+    const featured = screen.getByRole("heading", { level: 2, name: projects });
+    expect(heading.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(field.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("main")).toBeNull();
-  });
-
-  it("renders the English content without duplicating layout landmarks", () => {
-    render(<PortfolioShell locale="en" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Portfolio in development");
-    expect(screen.getByText("This is the technical foundation of the portfolio.")).toBeTruthy();
-    expect(screen.queryByRole("main")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });
