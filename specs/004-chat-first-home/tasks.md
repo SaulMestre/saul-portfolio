@@ -9,11 +9,11 @@ remain mandatory. Paths are relative to the repository root.
 
 ## Phase 1 — Setup
 
-- [ ] T001 Confirm current main, approved specification and clean dependency baseline; record PR #15 successful checks and any current advisory changes in specs/004-chat-first-home/verification.md.
+- [x] T001 Confirm current main, approved specification and clean dependency baseline; record PR #15 successful checks and any current advisory changes in specs/004-chat-first-home/verification.md.
 
 ## Phase 2 — Foundation
 
-- [ ] T002 Inspect frontend/src/localization/messages.ts, frontend/src/features/shell/portfolio-shell.tsx and existing layout/tokens; keep metadata and footer copy separate from new home strings. No dependency or CI changes.
+- [x] T002 Inspect frontend/src/localization/messages.ts, frontend/src/features/shell/portfolio-shell.tsx and existing layout/tokens; keep metadata and footer copy separate from new home strings. No dependency or CI changes.
 
 ## Phase 3 — US1: Conversational entry point (P1)
 
