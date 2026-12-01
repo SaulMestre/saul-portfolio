@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Timeouts;
 using Portfolio.Application.Projects;
 using Portfolio.Domain.Projects;
 
@@ -7,7 +8,7 @@ public static class ProjectEndpoints
 {
     public static void MapProjectEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/portfolio/projects");
+        var group = app.MapGroup("/api/portfolio/projects").WithRequestTimeout(TimeSpan.FromSeconds(5));
         group.MapGet("", List);
         group.MapGet("/{id}", Get);
     }
