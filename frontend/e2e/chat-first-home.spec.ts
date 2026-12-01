@@ -37,9 +37,9 @@ for (const locale of locales) {
         await expect(heading).toBeVisible();
         await expect(question).toBeVisible();
         await expect(projects).toBeVisible();
-        const positions = await main.locator("h1, textarea, h2").evaluateAll((nodes) =>
-          nodes.map((node) => node.getBoundingClientRect().top),
-        );
+        const positions = await main
+          .locator("h1, textarea, h2")
+          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
         expect(positions).toHaveLength(3);
         expect(positions[0]).toBeLessThan(positions[1]);
         expect(positions[1]).toBeLessThan(positions[2]);
