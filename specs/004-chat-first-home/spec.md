@@ -6,7 +6,7 @@
 
 **Status**: Draft — owner review required
 
-**Input**: The owner wants the chat to be the principal element of the home page: a simple "Pregúntame" box, followed by featured projects. Keep the initial layout simple and leave the final creative direction open.
+**Input**: The owner wants the chat to be the principal element of the home page: a simple "Pregúntame" box, followed by featured projects. Keep the initial layout simple and leave the final creative direction open. The owner additionally confirmed three independent interaction surfaces: web navigation, integrated chat and external AI assistants via MCP and MCP Apps.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -59,6 +59,14 @@ As a visitor, I want the home page to be usable regardless of language, theme, s
 - Long localized text, small screens and zoom must not obscure content.
 - Existing development-only showcase and noindex behavior remain unchanged.
 
+### External assistant integration boundary
+
+The home remains independent of any external assistant or account. The separate
+MCP feature will provide verified connection guidance and interactive React
+views; this home-only increment must not imply that these integrations already
+work or show a nonfunctional connection control. The integrated chat remains
+part of the product, not a feature replaced by external assistants.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -93,6 +101,8 @@ As a visitor, I want the home page to be usable regardless of language, theme, s
 - Project inventory and public facts remain unapproved. No invented project content is committed.
 - Existing visual foundation decisions remain in effect. Outstanding manual visual acceptance and zoom review remain tracked in feature 003.
 
+- The MCP feature is prioritized after this minimal home increment; it requires its own approved specification, plan and tests before implementation. The integrated conversational feature will share the approved capability contracts.
+
 ## Scope boundaries
 
-Home page only. No chat backend, model calls, session persistence, event panel, case study pages, timeline, admin, new public navigation destinations or deployment. Prioritize a separately specified minimal conversational feature after this home-page increment rather than expanding unrelated sections first.
+Home page only. No chat backend, model calls, session persistence, event panel, case study pages, timeline, admin, new public navigation destinations or deployment. Prioritize the shared public capability and MCP Apps feature after this home-page increment, followed by the integrated conversational engine. No MCP endpoint, embedded UI or external account connection is implemented by this home-only specification.
