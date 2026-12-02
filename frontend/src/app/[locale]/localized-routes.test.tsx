@@ -1,9 +1,13 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import LocaleLayout, { generateMetadata, generateStaticParams } from "./layout";
 import HomePage from "./page";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const params = (locale: string) => Promise.resolve({ locale });
 
@@ -37,6 +41,23 @@ describe("Localized routes", () => {
   ])("renders the %s home page", async (locale, title) => {
     render(await HomePage({ params: params(locale) }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+  });
+
+  it("renders the public API project rather than a hardcoded catalog", async () => {
+    vi.stubEnv("PORTFOLIO_API_URL", "http://localhost:5080");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          locale: "en",
+          projects: [{ id: "sample", title: "Sample project", summary: "Approved example" }],
+        }),
+      }),
+    );
+    render(await HomePage({ params: params("en") }));
+    expect(screen.getByRole("heading", { name: "Sample project" })).toBeTruthy();
+    expect(screen.getByText("Approved example")).toBeTruthy();
   });
 
   it("rejects unsupported locales in metadata, layout and page", async () => {

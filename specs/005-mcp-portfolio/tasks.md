@@ -5,29 +5,29 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 
 ## Phase 1 — Setup and dependency proof
 
-- [ ] T001 Confirm main and PR #18 baseline; record in specs/005-mcp-portfolio/verification.md; inspect actual backend projects, frontend and CI.
+- [x] T001 Confirm main and PR #18 baseline; record in specs/005-mcp-portfolio/verification.md; inspect actual backend projects, frontend and CI.
 - [ ] T002 Resolve exact official MCP C# SDK, React bridge/peers and bundler; review license/advisories, generate backend and frontend locks through package managers, validate clean restore and protocol/HTML packaging feasibility. No floating dependencies or fabricated hashes.
 - [ ] T003 Document SDK/version, resource packaging and deployment decision in docs/architecture.md and specs/005-mcp-portfolio/research.md; use locked Prettier on changed frontend files.
 
 ## Phase 2 — US1: Shared public catalog
 
-- [ ] T004 [US1] Write deterministic backend tests in backend/tests/Portfolio.Tests for publication, both locales, invalid catalog, limits, missing IDs and parity-ready DTOs.
-- [ ] T005 [US1] Implement ProjectRecord fields and Catalog constraints from data-model.md in Domain/Projects and Infrastructure/Projects; include only owner-approved seed. Keep draft fixtures in tests.
+- [x] T004 [US1] Write deterministic backend tests in backend/tests/Portfolio.Tests for publication, both locales, invalid catalog, limits, missing IDs and parity-ready DTOs.
+- [x] T005 [US1] Implement ProjectRecord fields and Catalog constraints from data-model.md in Domain/Projects and Infrastructure/Projects; include only owner-approved seed. Keep draft fixtures in tests.
 - [ ] T006 [US1] Implement PublicProjectSummary, PublicProjectDetail and ProjectListResult fields and list/detail queries in Application/Projects; map explicit DTOs in Api/Projects and expose validated HTTP endpoints/OpenAPI.
-- [ ] T007 [US1] Add web adapter and frontend tests in frontend/src/features/projects and shell; consume authoritative API, distinguish missing service from empty, reuse cards and localization.
+- [x] T007 [US1] Add web adapter and frontend tests in frontend/src/features/projects and shell; consume authoritative API, distinguish missing service from empty, reuse cards and localization.
 
 ## Phase 3 — US2: Public MCP transport
 
-- [ ] T008 [US2] Write protocol-level tests in backend/tests/Portfolio.Tests for discovery, schemas, annotations, success/invalid calls, publication and HTTP parity.
-- [ ] T009 [US2] Register official MCP SDK in Api/Mcp and Program.cs, map /mcp, implement list_projects and get_project_details using the same application queries, structured and textual fallback.
-- [ ] T010 [US2] Implement and test request bounds, host/origin, rate limiting, cancellation and safe errors/logging in Api; verify /health remains independent.
+- [x] T008 [US2] Write protocol-level tests in backend/tests/Portfolio.Tests for discovery, schemas, annotations, success/invalid calls, publication and HTTP parity.
+- [x] T009 [US2] Register official MCP SDK in Api/Mcp and Program.cs, map /mcp, implement list_projects and get_project_details using the same application queries, structured and textual fallback.
+- [x] T010 [US2] Implement and test request bounds, host/origin, rate limiting, cancellation and safe errors/logging in Api; verify /health remains independent.
 
 ## Phase 4 — US3: Interactive MCP App
 
-- [ ] T011 [US3] Write component/bridge tests in frontend/src/mcp and features/projects for View state fields, tool selection, list/detail transitions, invalid result, empty and error states.
-- [ ] T012 [US3] Implement React widget with shared ProjectCard/tokens, official bridge, localized labels, safe structured result validation and host theme/keyboard handling; no direct network or arbitrary HTML.
-- [ ] T013 [US3] Implement reproducible HTML build and backend publish resource handoff; test MIME, metadata, actual resource read and clean publish with no separate Node server at runtime.
-- [ ] T014 [US3] Exercise actual built view in reference host with real tool interaction; add browser and accessibility regression tests in frontend/e2e.
+- [x] T011 [US3] Write component/bridge tests in frontend/src/mcp and features/projects for View state fields, tool selection, list/detail transitions, invalid result, empty and error states.
+- [x] T012 [US3] Implement React widget with shared ProjectCard/tokens, official bridge, localized labels, safe structured result validation and host theme/keyboard handling; no direct network or arbitrary HTML.
+- [x] T013 [US3] Implement reproducible HTML build and backend publish resource handoff; test MIME, metadata, actual resource read and clean publish with no separate Node server at runtime.
+- [x] T014 [US3] Exercise actual built view in reference host with real tool interaction; add browser and accessibility regression tests in frontend/e2e.
 
 ## Phase 5 — Quality and host verification
 
@@ -35,6 +35,10 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 - [ ] T016 Obtain owner code review; request approval for HTTPS test deployment with cost/configuration disclosed.
 - [ ] T017 Verify real ChatGPT and Claude connections independently; record results, restrictions and fallback. Do not claim compatibility before evidence.
 - [ ] T018 Update architecture and completed tasks from actual results; keep public CTA, directory submission and integrated chatbot outside this scope.
+
+## Verification status
+
+See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 includes the new OpenAPI route and contract tests, pending CI. T015 requires the final-head checks and evidence; dependency review tasks T002–T003 remain open until all records are complete. T016–T018 require owner review, approved deployment and real clients.
 
 ## Dependencies
 

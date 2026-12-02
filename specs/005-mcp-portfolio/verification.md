@@ -1,0 +1,90 @@
+# Verification: Public Portfolio and First MCP App
+
+## Approved baseline
+
+PR #18 merged at 1b3b0535a3c4f98f5c9a99e909848169e1e56e36.
+PR #19 approved the scope, plan, tasks and first bilingual project record;
+merge 41c3fbfd6d393f2795e60ec8e44d75815baa9de6, engineering run
+46702124795 and secret scanning 46702124365 succeeded.
+
+## Verified implementation checkpoint
+
+PR #20 head f7c1e47d4c9a93344f33fb4f449c29ae2874d412 passed
+engineering run 46866941757 and secret scanning 46866941780 on 2026-12-02.
+Backend job 143410693796 and frontend job 143410694106 logs establish:
+
+- Locked npm and NuGet restore, Release build and all 29 backend tests passed.
+  Backend line coverage 90.85% (298/328).
+- 20 frontend test files, 92 tests passed. All four coverage metrics 100%.
+  Formatter, lint, typecheck, production build and npm audit passed; zero
+  known npm vulnerabilities reported.
+- 37 production browser tests, one performance test and two development
+  browser tests passed. Spec Kit and deliberate negative-fixture checks passed.
+- The build generated an HTML resource of 444.66 kB (125.54 kB gzip).
+  MCP client tests verified both tools, HTTP/MCP result parity, metadata,
+  resource discovery/read, MIME type and useful text fallback.
+- The web fetch adapter validates server results, uses a two-second timeout
+  and separates a missing/unreachable service from an empty catalog.
+  Unit tests cover the successful API response; normal browser CI uses the
+  unavailable configuration. No duplicated production catalog.
+
+## Reference host and publication candidate
+
+The next checkpoint adds a real browser proof against the official basic-host
+source pinned to ext-apps v2.0.4 commit
+7af9a75da720b8a81be0f9aff47b25f75e9530ad. The test starts the Release
+publish output, retrieves the actual resource through MCP and asserts a
+real detail-tool request from the rendered sandbox. It covers both locales,
+keyboard activation, host theme changes, narrow widths and axe checks.
+Allowlisted browser origins alone can use the MCP CORS policy; no wildcard
+origin or credentials are enabled. Default configuration is still closed
+to cross-origin browsers.
+
+These additional tests and the clean publish are pending CI; their results
+are not asserted by the previous green checkpoint. Public OpenAPI publication,
+strict rejection of extra MCP arguments and verification of MCP execution
+timeouts require further evidence/implementation. No deployed environment,
+real ChatGPT or Claude compatibility, directory listing or manual visual
+acceptance is claimed. The integrated assistant remains disabled.
+
+## Reference host checkpoint and follow-up
+
+Head 4c72d2639e5c398d65b30d02619ef816d11eaa3f passed engineering run
+46874928549 and secret scanning 46874928611. The Release publish and real
+basic-host sandbox interaction passed in English and Spanish. Backend:
+30 tests, 91.15% line coverage. Frontend: 92 tests, 100% in all four metrics,
+40 browser/performance/showcase tests; portfolio npm audit reported zero
+known vulnerabilities. The upstream monorepo install reported 19 npm audit
+findings (including one critical); those packages were not shipped, but the
+CI exposure is not acceptable as a permanent workflow dependency.
+
+The follow-up builds the unchanged pinned official host and sandbox source
+using only the existing portfolio lock and Vite toolchain. A loopback-only
+Python standard-library fixture serves fixed routes on separate origins and
+applies a restrictive CSP to the sandbox. It never interprets arbitrary paths
+or requested CSP values. No upstream monorepo npm install or lifecycle scripts
+are executed. The existing real-browser assertions remain required. Added
+strict MCP tool-call argument validation and a cooperative five-second SDK
+execution deadline with protocol and cancellation tests. These changes require
+fresh CI evidence. OpenAPI generation remains outstanding; no claim of real
+ChatGPT or Claude compatibility or deployment.
+
+## Audited reference host and request validation checkpoint
+
+Head 2134aa2a3e48c97046890d3120516a2ef150416c passed engineering run
+46898027447 and secret scanning 46898027431. Backend job 143519621450:
+40 passed, 91.51% line coverage (345/377). The portfolio npm audit before
+reference-host compilation reported zero vulnerabilities, and both language
+cases passed the real sandbox interaction, tool invocation, keyboard,
+themes, responsive layout and accessibility assertions. No upstream monorepo
+install is performed. Frontend job 143519622039: 92 tests passed, 100% in
+all four coverage metrics, 37 production browser tests, one performance test,
+two development tests and zero known npm vulnerabilities. The strict input
+and cooperative deadline tests passed. Release publish succeeded.
+
+The final HTTP contract increment publishes OpenAPI 3.1 as an embedded
+versioned document at /api/portfolio/openapi.json, with tests for both locales,
+actual DTO shape and error status, and the public host restrictions. No new
+package is needed. Its final CI evidence is pending. This is a verified-contract
+approach, not an automatic OpenAPI generator. Real ChatGPT/Claude smoke tests,
+manual visual acceptance and deployment are separate outstanding gates.

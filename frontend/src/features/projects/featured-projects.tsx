@@ -3,7 +3,7 @@ import { ProjectCard, type FeaturedProject } from "./project-card";
 
 type FeaturedProjectsProps = {
   locale: Locale;
-  projects: readonly FeaturedProject[];
+  projects: readonly FeaturedProject[] | null;
 };
 
 export function FeaturedProjects({ locale, projects }: FeaturedProjectsProps) {
@@ -14,7 +14,9 @@ export function FeaturedProjects({ locale, projects }: FeaturedProjectsProps) {
       <h2 id="featured-projects-heading" className="text-2xl font-semibold">
         {copy.featuredProjectsHeading}
       </h2>
-      {projects.length === 0 ? (
+      {projects === null ? (
+        <p className="mt-4 text-ink-muted">{copy.featuredProjectsUnavailable}</p>
+      ) : projects.length === 0 ? (
         <p className="mt-4 text-ink-muted">{copy.featuredProjectsEmpty}</p>
       ) : (
         <ul className="mt-6 grid gap-4 sm:grid-cols-2" role="list">

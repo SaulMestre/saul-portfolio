@@ -108,6 +108,15 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - name: Restore locked widget dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build self-contained MCP App resource
+        working-directory: frontend
+        run: npm run build:mcp
       - name: Restore locked dependencies
         run: dotnet restore backend/Portfolio.slnx --locked-mode
       - run: dotnet build backend/Portfolio.slnx --no-restore --configuration Release
@@ -121,6 +130,54 @@ jobs:
           name: backend-coverage
           path: ${{ runner.temp }}/backend-coverage/**/*.cobertura.xml
           if-no-files-found: error
+          retention-days: 7
+      - name: Publish backend with embedded MCP resource
+        run: dotnet publish backend/src/Portfolio.Api/Portfolio.Api.csproj --no-restore --configuration Release --output "$RUNNER_TEMP/portfolio-publish"
+      - name: Check out pinned official MCP Apps reference host
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: modelcontextprotocol/ext-apps
+          ref: 7af9a75da720b8a81be0f9aff47b25f75e9530ad # v2.0.4
+          path: reference-mcp-host
+          persist-credentials: false
+      - name: Audit locked dependencies before reference host build
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Build pinned reference host with audited portfolio dependencies
+        working-directory: reference-mcp-host/examples/basic-host
+        run: |
+          ln -s "$GITHUB_WORKSPACE/frontend/node_modules" node_modules
+          cp "$GITHUB_WORKSPACE/scripts/mcp_reference_host.vite.mts" vite.portfolio.config.mts
+          INPUT=index.html node "$GITHUB_WORKSPACE/frontend/node_modules/vite/bin/vite.js" build --config vite.portfolio.config.mts
+          INPUT=sandbox.html node "$GITHUB_WORKSPACE/frontend/node_modules/vite/bin/vite.js" build --config vite.portfolio.config.mts
+          test -s dist-host/index.html
+          test -s dist-sandbox/sandbox.html
+      - name: Install Chromium for MCP App browser verification
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Verify real MCP App in reference host
+        env:
+          PublicPortfolio__AllowedOrigins__0: http://localhost:8080
+          MCP_REFERENCE_EVIDENCE: ${{ runner.temp }}/mcp-reference-evidence
+        run: |
+          mkdir -p "$MCP_REFERENCE_EVIDENCE"
+          dotnet "$RUNNER_TEMP/portfolio-publish/Portfolio.Api.dll" --urls http://localhost:5080 > "$MCP_REFERENCE_EVIDENCE/api.log" 2>&1 &
+          api_pid=$!
+          python3 scripts/serve_mcp_reference_host.py reference-mcp-host/examples/basic-host > "$MCP_REFERENCE_EVIDENCE/host.log" 2>&1 &
+          host_pid=$!
+          trap 'kill "$api_pid" "$host_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://localhost:5080/health
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://localhost:8080/api/servers
+          curl --fail --silent --show-error --max-time 3 http://localhost:8080/index.html -o /dev/null
+          curl --fail --silent --show-error --max-time 3 http://localhost:8081/sandbox.html -o /dev/null
+          node scripts/verify_mcp_reference_host.cjs
+      - name: Retain MCP reference host evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mcp-reference-host-evidence
+          path: ${{ runner.temp }}/mcp-reference-evidence/
+          if-no-files-found: ignore
           retention-days: 7
       - name: Verify backend test gate rejects invalid fixture
         run: python3 scripts/verify_quality_gates.py backend

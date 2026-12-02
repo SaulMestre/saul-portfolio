@@ -1,8 +1,15 @@
 import { messages, type Locale } from "../../localization/messages";
 import { FeaturedProjects } from "../projects/featured-projects";
+import type { FeaturedProject } from "../projects/project-card";
 import { QuestionEntry } from "./question-entry";
 
-export function PortfolioShell({ locale }: { locale: Locale }) {
+export function PortfolioShell({
+  locale,
+  projects,
+}: {
+  locale: Locale;
+  projects: readonly FeaturedProject[] | null;
+}) {
   return (
     <div className="mx-auto max-w-3xl space-y-16">
       <section aria-labelledby="portfolio-home-heading">
@@ -11,7 +18,7 @@ export function PortfolioShell({ locale }: { locale: Locale }) {
         </h1>
         <QuestionEntry locale={locale} />
       </section>
-      <FeaturedProjects locale={locale} projects={[]} />
+      <FeaturedProjects locale={locale} projects={projects} />
     </div>
   );
 }

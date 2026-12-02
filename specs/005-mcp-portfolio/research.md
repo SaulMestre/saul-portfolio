@@ -47,3 +47,17 @@ is separate from a custom connection.
 - https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
 
 These sources establish the technical route, not successful implementation.
+
+## Implemented dependency and HTTP contract decisions
+
+The approved implementation uses ModelContextProtocol.AspNetCore 2.4.0,
+@modelcontextprotocol/ext-apps 2.0.4, @modelcontextprotocol/client 2.4.0,
+Zod 4.6.7, Vite 8.3.8 and vite-plugin-singlefile 2.3.4. Locked restores and
+the published-resource/reference-host checks succeeded in run 46898027447.
+The reference host source is pinned; it uses the portfolio's audited packages
+and a loopback-only standard-library fixture, not the upstream monorepo install.
+
+The two public HTTP operations have a small versioned, embedded OpenAPI 3.1
+contract and response-shape integration tests rather than an extra generation
+package. Contract source and endpoint/DTO changes must be reviewed together.
+Reference: https://spec.openapis.org/oas/v3.1.0. No automatic generator is claimed.

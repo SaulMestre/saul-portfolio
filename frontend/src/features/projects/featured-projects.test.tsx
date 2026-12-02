@@ -16,6 +16,15 @@ describe("FeaturedProjects", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it.each([
+    ["es", "Los proyectos no están disponibles en este momento."],
+    ["en", "Projects are currently unavailable."],
+  ] as const)("distinguishes an unavailable catalog in %s", (locale, unavailable) => {
+    render(<FeaturedProjects locale={locale} projects={null} />);
+    expect(screen.getByText(unavailable)).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
   it("renders each supplied project and only the supplied link", () => {
     render(
       <FeaturedProjects
