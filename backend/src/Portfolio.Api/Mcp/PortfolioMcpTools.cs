@@ -14,6 +14,7 @@ public sealed class PortfolioMcpTools(ProjectQueries queries)
     [McpServerTool(Name = "list_projects", Title = "List portfolio projects",
         ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(ProjectListResult))]
+    [McpMeta("ui", JsonValue = """{"resourceUri":"ui://portfolio/projects.html"}""")]
     [Description("List approved public software projects in English or Spanish. Use this to discover project identifiers before requesting details.")]
     public CallToolResult List(
         [Description("Language code: en for English or es for Spanish."), Required, StringLength(2)] string locale)
