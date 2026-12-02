@@ -144,7 +144,15 @@ jobs:
         working-directory: .reference-mcp-host
         run: |
           npm ci
-          npm run build --workspace @modelcontextprotocol/ext-apps-basic-host
+          cd examples/basic-host
+          npm exec --offline -- tsc --noEmit
+          INPUT=index.html npm exec --offline -- vite build --outDir dist-host
+          INPUT=sandbox.html npm exec --offline -- vite build --outDir dist-sandbox
+          mkdir -p dist
+          cp dist-host/index.html dist/index.html
+          cp dist-sandbox/sandbox.html dist/sandbox.html
+          test -s dist/index.html
+          test -s dist/sandbox.html
       - name: Install Chromium for MCP App browser verification
         working-directory: frontend
         run: npx playwright install --with-deps chromium
@@ -161,6 +169,8 @@ jobs:
           trap 'kill "$api_pid" "$host_pid" 2>/dev/null || true' EXIT
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://localhost:5080/health
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://localhost:8080/api/servers
+          curl --fail --silent --show-error --max-time 3 http://localhost:8080/index.html -o /dev/null
+          curl --fail --silent --show-error --max-time 3 http://localhost:8081/sandbox.html -o /dev/null
           node scripts/verify_mcp_reference_host.cjs
       - name: Retain MCP reference host evidence
         if: ${{ !cancelled() }}
