@@ -108,6 +108,15 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - name: Restore locked widget dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build self-contained MCP App resource
+        working-directory: frontend
+        run: npm run build:mcp
       - name: Restore locked dependencies
         run: dotnet restore backend/Portfolio.slnx --locked-mode
       - run: dotnet build backend/Portfolio.slnx --no-restore --configuration Release
