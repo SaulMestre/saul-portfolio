@@ -5,13 +5,13 @@ const locales = [
     path: "es",
     heading: "Pregúntame",
     projects: "Proyectos destacados",
-    empty: "Los proyectos se publicarán próximamente.",
+    unavailable: "Los proyectos no están disponibles en este momento.",
   },
   {
     path: "en",
     heading: "Ask me",
     projects: "Featured projects",
-    empty: "Projects will be published soon.",
+    unavailable: "Projects are currently unavailable.",
   },
 ] as const;
 
@@ -30,7 +30,7 @@ for (const locale of locales) {
       await expect(main.locator("form")).toHaveCount(0);
       await expect(main.getByRole("button")).toHaveCount(0);
       await expect(main.getByRole("link")).toHaveCount(0);
-      await expect(main.getByText(locale.empty)).toBeVisible();
+      await expect(main.getByText(locale.unavailable)).toBeVisible();
 
       for (const width of [320, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });

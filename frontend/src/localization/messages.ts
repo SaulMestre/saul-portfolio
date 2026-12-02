@@ -13,6 +13,7 @@ type Messages = {
   questionUnavailable: string;
   featuredProjectsHeading: string;
   featuredProjectsEmpty: string;
+  featuredProjectsUnavailable: string;
   description: string;
   languageLabel: string;
   alternateLanguage: string;
@@ -32,6 +33,7 @@ export const messages = {
     questionUnavailable: "El asistente todavía no está disponible.",
     featuredProjectsHeading: "Proyectos destacados",
     featuredProjectsEmpty: "Los proyectos se publicarán próximamente.",
+    featuredProjectsUnavailable: "Los proyectos no están disponibles en este momento.",
     description: "Esta es la base técnica del portfolio.",
     languageLabel: "Idioma",
     alternateLanguage: "English",
@@ -49,6 +51,7 @@ export const messages = {
     questionUnavailable: "The assistant is not available yet.",
     featuredProjectsHeading: "Featured projects",
     featuredProjectsEmpty: "Projects will be published soon.",
+    featuredProjectsUnavailable: "Projects are currently unavailable.",
     description: "This is the technical foundation of the portfolio.",
     languageLabel: "Language",
     alternateLanguage: "Español",

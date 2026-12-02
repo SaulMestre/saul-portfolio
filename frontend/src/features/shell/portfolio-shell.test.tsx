@@ -9,7 +9,7 @@ describe("PortfolioShell", () => {
     ["es", "Pregúntame", "Proyectos destacados"],
     ["en", "Ask me", "Featured projects"],
   ] as const)("renders the %s home in conversational-first order", (locale, title, projects) => {
-    render(<PortfolioShell locale={locale} />);
+    render(<PortfolioShell locale={locale} projects={null} />);
     const heading = screen.getByRole("heading", { level: 1, name: title });
     const field = screen.getByRole("textbox");
     const featured = screen.getByRole("heading", { level: 2, name: projects });
