@@ -1,4 +1,4 @@
-const { mkdir } = require("node:fs/promises");
+const { mkdir, writeFile } = require("node:fs/promises");
 const { join } = require("node:path");
 const { chromium, expect } = require("../frontend/node_modules/@playwright/test");
 const axe = require("../frontend/node_modules/axe-core");
@@ -32,14 +32,19 @@ async function verify() {
         colorScheme: "light",
         reducedMotion: "reduce",
       });
+      const browserLog = [];
+      page.on("console", (message) => browserLog.push(message.type() + ": " + message.text()));
+      page.on("pageerror", (error) => browserLog.push(error.stack ?? error.message));
       try {
         await page.goto("http://localhost:8080/index.html");
         await page
           .getByLabel("Tool", { exact: true })
           .selectOption("list_projects", { timeout: 30000 });
-        await page
-          .getByLabel("Input", { exact: true })
-          .fill(JSON.stringify({ locale: sample.locale }));
+        // The pinned basic-host form contains one JSON input textarea.
+        const input = page.locator("form textarea");
+        await expect(input).toHaveCount(1);
+        await input.fill(JSON.stringify({ locale: sample.locale }));
+        await expect(input).toHaveValue(JSON.stringify({ locale: sample.locale }));
         await page.getByRole("button", { name: "Call Tool", exact: true }).click();
         const view = page.frameLocator("iframe").frameLocator("iframe");
         const explore = view.getByRole("button", { name: `${sample.explore}: ${sample.title}` });
@@ -95,6 +100,10 @@ async function verify() {
         console.log(
           `Reference host: ${sample.locale} list, real tool call, detail, keyboard, themes, responsive layout and accessibility passed.`,
         );
+      } catch (error) {
+        await page.screenshot({ path: join(output, `${sample.locale}-failure.png`), fullPage: true });
+        await writeFile(join(output, `${sample.locale}-browser.log`), browserLog.join("\n"));
+        throw error;
       } finally {
         await page.close();
       }
