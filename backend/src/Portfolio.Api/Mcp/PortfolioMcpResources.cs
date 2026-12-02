@@ -6,7 +6,7 @@ using ModelContextProtocol.Server;
 namespace Portfolio.Api.Mcp;
 
 [McpServerResourceType]
-public static class PortfolioMcpResources
+public sealed class PortfolioMcpResources
 {
     public const string ResourceUri = "ui://portfolio/projects.html";
     public const string ResourceMimeType = "text/html;profile=mcp-app";
