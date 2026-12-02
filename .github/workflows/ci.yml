@@ -179,6 +179,37 @@ jobs:
           path: ${{ runner.temp }}/mcp-reference-evidence/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Build and verify preview deployment image
+        run: |
+          docker build --pull --file Dockerfile.mcp --tag portfolio-mcp-preview .
+          docker run --detach --name portfolio-mcp-preview --publish 127.0.0.1:5081:10000 portfolio-mcp-preview
+          trap 'docker logs portfolio-mcp-preview; docker rm -f portfolio-mcp-preview' EXIT
+          curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:5081/health
+          cd frontend
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+          const origin = "http://127.0.0.1:5081";
+          const client = new Client({ name: "preview-image-smoke", version: "1.0.0" });
+          await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp")));
+          try {
+            const { tools } = await client.listTools();
+            assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_project_details", "list_projects"]);
+            const result = await client.callTool({ name: "list_projects", arguments: { locale: "es" } });
+            assert.notEqual(result.isError, true);
+            const http = await fetch(origin + "/api/portfolio/projects?locale=es");
+            assert.equal(http.status, 200);
+            assert.deepEqual(result.structuredContent, await http.json());
+            const resource = await client.readResource({ uri: "ui://portfolio/projects.html" });
+            assert.equal(resource.contents[0].mimeType, "text/html;profile=mcp-app");
+            assert.ok(resource.contents[0].text.includes("get_project_details"));
+            const contract = await fetch(origin + "/api/portfolio/openapi.json");
+            assert.equal(contract.status, 200);
+            assert.equal((await contract.json()).openapi, "3.1.0");
+          } finally {
+            await client.close();
+          }
+          JS
       - name: Verify backend test gate rejects invalid fixture
         run: python3 scripts/verify_quality_gates.py backend
       - name: Require committed locks

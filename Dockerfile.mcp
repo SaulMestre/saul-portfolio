@@ -1,0 +1,23 @@
+FROM node:24.22.3-bookworm-slim AS widget
+WORKDIR /workspace/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build:mcp
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble AS build
+WORKDIR /workspace
+COPY global.json ./
+COPY backend/ ./backend/
+COPY --from=widget /workspace/backend/src/Portfolio.Api/McpAssets/index.html backend/src/Portfolio.Api/McpAssets/index.html
+RUN dotnet restore backend/Portfolio.slnx --locked-mode \
+    && dotnet publish backend/src/Portfolio.Api/Portfolio.Api.csproj --configuration Release --no-restore --output /publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble AS runtime
+WORKDIR /app
+COPY --from=build /publish/ ./
+ENV ASPNETCORE_HTTP_PORTS=10000 \
+    ASPNETCORE_ENVIRONMENT=Production
+EXPOSE 10000
+USER app
+ENTRYPOINT ["dotnet", "Portfolio.Api.dll"]

@@ -13,7 +13,7 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 
 - [x] T004 [US1] Write deterministic backend tests in backend/tests/Portfolio.Tests for publication, both locales, invalid catalog, limits, missing IDs and parity-ready DTOs.
 - [x] T005 [US1] Implement ProjectRecord fields and Catalog constraints from data-model.md in Domain/Projects and Infrastructure/Projects; include only owner-approved seed. Keep draft fixtures in tests.
-- [ ] T006 [US1] Implement PublicProjectSummary, PublicProjectDetail and ProjectListResult fields and list/detail queries in Application/Projects; map explicit DTOs in Api/Projects and expose validated HTTP endpoints/OpenAPI.
+- [x] T006 [US1] Implement PublicProjectSummary, PublicProjectDetail and ProjectListResult fields and list/detail queries in Application/Projects; map explicit DTOs in Api/Projects and expose validated HTTP endpoints/OpenAPI.
 - [x] T007 [US1] Add web adapter and frontend tests in frontend/src/features/projects and shell; consume authoritative API, distinguish missing service from empty, reuse cards and localization.
 
 ## Phase 3 — US2: Public MCP transport
@@ -31,14 +31,14 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 
 ## Phase 5 — Quality and host verification
 
-- [ ] T015 Run full locked build, tests, audit, formatter and existing required checks; record coverage and evidence in specs/005-mcp-portfolio/verification.md. Preserve current floors; no disabling checks.
+- [x] T015 Run full locked build, tests, audit, formatter and existing required checks; record coverage and evidence in specs/005-mcp-portfolio/verification.md. Preserve current floors; no disabling checks.
 - [ ] T016 Obtain owner code review; request approval for HTTPS test deployment with cost/configuration disclosed.
 - [ ] T017 Verify real ChatGPT and Claude connections independently; record results, restrictions and fallback. Do not claim compatibility before evidence.
 - [ ] T018 Update architecture and completed tasks from actual results; keep public CTA, directory submission and integrated chatbot outside this scope.
 
 ## Verification status
 
-See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 includes the new OpenAPI route and contract tests, pending CI. T015 requires the final-head checks and evidence; dependency review tasks T002–T003 remain open until all records are complete. T016–T018 require owner review, approved deployment and real clients.
+See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 and T015 are verified by the final PR #20 head and merged implementation record; dependency review tasks T002–T003 remain open until all records are complete. T016–T018 require owner review, approved deployment and real clients.
 
 ## Dependencies
 

@@ -88,3 +88,15 @@ actual DTO shape and error status, and the public host restrictions. No new
 package is needed. Its final CI evidence is pending. This is a verified-contract
 approach, not an automatic OpenAPI generator. Real ChatGPT/Claude smoke tests,
 manual visual acceptance and deployment are separate outstanding gates.
+
+## Merged implementation
+
+PR #20 merged as e73028b8355771a827c8e8b27ba5db72c3927be1 after owner
+approval. Head 6c67352c8121827bb12a67f9e19a303b50b0ef58 passed engineering
+run 46904058826 and secret scanning 46904058821. Backend job 143541250286:
+43 tests passed, 91.62% line coverage (350/382); frontend job 143541250862:
+92 tests passed, 100% in all four coverage metrics, 40 browser/performance/
+showcase checks. Both official reference-host cases passed. npm audit
+reported zero known vulnerabilities. OpenAPI response-shape tests passed.
+The real ChatGPT and Claude tests and manual visual acceptance remain
+outstanding. See docs/mcp-preview-deployment.md for the proposed preview.
