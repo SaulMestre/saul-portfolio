@@ -23,6 +23,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+Build the MCP UI before compiling the API, because the single HTML file is an embedded resource. Generated McpAssets is ignored; never commit the bundle.
+
+```sh
+cd frontend
+npm ci
+npm run build:mcp
+```
+
 From the repository root:
 ```sh
 dotnet restore backend/Portfolio.slnx --locked-mode
@@ -31,6 +39,10 @@ dotnet run --project backend/src/Portfolio.Api --no-restore -- --urls http://loc
 ```
 
 GET http://localhost:5080/health reports the health of the running API only.
+
+Set the server-only PORTFOLIO_API_URL to http://localhost:5080 when starting the web app to load the real catalog. Without this setting, the home shows an unavailable state. MCP endpoint: http://localhost:5080/mcp. For the official reference host, allow only its actual local origin using PublicPortfolio__AllowedOrigins__0=http://localhost:8080. Production host names/origins must be explicitly configured and reviewed; do not use a wildcard.
+
+Feature 005 adds a Release publish smoke test with the official basic-host pinned to ext-apps v2.0.4 commit 7af9a75da720b8a81be0f9aff47b25f75e9530ad. The script scripts/verify_mcp_reference_host.cjs requires the published API at localhost:5080, basic-host at localhost:8080 and its sandbox on port 8081, installed frontend Chromium and a MCP_REFERENCE_EVIDENCE output directory. It exercises the real embedded view. CI retains screenshots and service logs. This is not a real ChatGPT or Claude test.
 
 ## Bootstrap dependency locks
 

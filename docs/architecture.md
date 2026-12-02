@@ -1,6 +1,6 @@
 # Architecture
 
-Status: initial localized frontend and API health endpoint implemented; other capabilities below remain proposed. The
+Status: localized web shell, public project catalog, HTTP API and MCP tools/resource implemented in feature 005; real-host release verification is pending. Other capabilities remain proposed. The
 constitution is authoritative. See [the foundation plan](../specs/002-engineering-foundation/plan.md)
 for the implementation sequence and decision rationale.
 
@@ -21,7 +21,7 @@ flowchart LR
     Infrastructure --> AI[Replaceable AI provider when needed]
 ```
 
-The frontend and backend are independently buildable. The browser never
+The web and backend run independently. The backend build consumes a generated, self-contained React HTML resource from the locked frontend build; no Node process is required by the published API. The browser never
 receives provider credentials or a database connection. The public experience
 must remain usable when the chat provider is unavailable.
 
@@ -41,9 +41,7 @@ URL state and transient UI state have distinct owners.
 
 The localized home now composes a static conversational entry and featured-project
 section. The entry is disabled and does not collect questions; project cards accept
-approved presentation data without host or routing dependencies. The production
-collection remains empty pending approved content. This does not implement a
-conversational engine or MCP connection. Verification is tracked in feature 004.
+approved presentation data without host or routing dependencies. The home fetches the approved catalog from the backend using server-side, bounded request-time rendering; missing configuration or failure is distinct from an empty catalog. The conversational engine remains unavailable. Feature 005 records MCP verification.
 
 ## Backend
 
@@ -65,7 +63,7 @@ feature specifications require. Publish real contracts using OpenAPI. No
 database, provider integration or admin endpoints are required for the
 initial health endpoint.
 
-## AI-native interoperability (target)
+## AI-native interoperability
 
 The web, integrated assistant and external AI hosts are independent entry
 points to the same approved portfolio capabilities. MCP is an inbound
@@ -81,11 +79,10 @@ transport, not a second application core or a replacement for the web chat.
 - Provide useful structured/text results independently of embedded UI.
   Unsupported hosts and unavailable assistants must not prevent public browsing.
 - Prefer the existing ASP.NET Core host for MCP transport. Choose the supported
-  SDK, UI packaging and deployment details in the feature plan after verifying
-  host requirements and compatibility. Additional runtime services require an ADR.
+  SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes two read-only tools and the embedded HTML resource. Actual deployment and real-host compatibility remain pending. Additional runtime services require an ADR.
 - Public MCP access is separate from administration and private chat state.
   Validate publication status, schemas, payload sizes, resource policies,
-  rate limits and safe links on the appropriate server/host boundaries.
+  rate limits and safe links on the appropriate server/host boundaries. Explicit configured browser origins can use CORS only for the MCP route, without credentials or wildcard origins. Defaults allow local host names and no cross-origin browsers.
 - Protocol tests, embedded-view tests and real ChatGPT/Claude smoke tests are
   release criteria for any compatibility claim. Directory listing and visitor
   onboarding are separate from transport implementation.

@@ -44,6 +44,29 @@ public sealed class PublicReadSecurityTests
     }
 
     [Fact]
+    public async Task OnlyConfiguredOriginsCanPreflightMcpRequests()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("PublicPortfolio:AllowedOrigins:0", "http://localhost:8080"));
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/mcp");
+        request.Headers.TryAddWithoutValidation("Origin", "http://localhost:8080");
+        request.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "POST");
+        request.Headers.TryAddWithoutValidation("Access-Control-Request-Headers", "content-type,mcp-protocol-version");
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal("http://localhost:8080", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Credentials"));
+
+        using var rejected = new HttpRequestMessage(HttpMethod.Options, "/mcp");
+        rejected.Headers.TryAddWithoutValidation("Origin", "https://unexpected.example");
+        rejected.Headers.TryAddWithoutValidation("Access-Control-Request-Method", "POST");
+        using var rejectedResponse = await client.SendAsync(rejected);
+        Assert.Equal(HttpStatusCode.Forbidden, rejectedResponse.StatusCode);
+        Assert.False(rejectedResponse.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
     public async Task RejectsOversizedRequestBeforeMcpProcessing()
     {
         using var factory = new WebApplicationFactory<Program>();

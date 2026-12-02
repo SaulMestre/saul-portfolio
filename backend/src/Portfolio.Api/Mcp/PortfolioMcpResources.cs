@@ -12,7 +12,7 @@ public sealed class PortfolioMcpResources
     public const string ResourceMimeType = "text/html;profile=mcp-app";
 
     [McpServerResource(UriTemplate = ResourceUri, Name = "Portfolio projects", MimeType = ResourceMimeType)]
-    [McpMeta("ui", JsonValue = """{"csp":{"connectDomains":[],"resourceDomains":[],"frameDomains":[],"baseUris":[]}}""")]
+    [McpMeta("ui", JsonValue = """{"csp":{"connectDomains":[],"resourceDomains":[],"frameDomains":[],"baseUriDomains":[]}}""")]
     [Description("Interactive portfolio project explorer.")]
     public static TextResourceContents ReadProjects()
     {
@@ -25,7 +25,7 @@ public sealed class PortfolioMcpResources
             Text = reader.ReadToEnd(),
             Meta = new JsonObject
             {
-                ["ui"] = JsonNode.Parse("""{"csp":{"connectDomains":[],"resourceDomains":[],"frameDomains":[],"baseUris":[]}}""")
+                ["ui"] = JsonNode.Parse("""{"csp":{"connectDomains":[],"resourceDomains":[],"frameDomains":[],"baseUriDomains":[]}}""")
             }
         };
     }

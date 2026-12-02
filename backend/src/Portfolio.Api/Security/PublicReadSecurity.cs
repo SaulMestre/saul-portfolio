@@ -22,6 +22,13 @@ public static class PublicReadSecurity
                     ? Window(context.Connection.RemoteIpAddress?.ToString() ?? "unknown-peer", ReadsPerPeer)
                     : RateLimitPartition.GetNoLimiter("unrestricted-route")));
         });
+        var origins = builder.Configuration.GetSection("PublicPortfolio:AllowedOrigins").Get<string[]>()
+            ?? [];
+        builder.Services.AddCors(options => options.AddPolicy("PortfolioMcpBrowser", policy =>
+            policy.WithOrigins(origins)
+                .WithMethods("POST", "GET", "DELETE")
+                .AllowAnyHeader()
+                .WithExposedHeaders("Mcp-Session-Id", "MCP-Protocol-Version")));
         builder.Services.AddRequestTimeouts();
     }
 
@@ -45,6 +52,8 @@ public static class PublicReadSecurity
 
             await next(context);
         });
+        app.UseWhen(context => context.Request.Path.StartsWithSegments("/mcp"),
+            branch => branch.UseCors("PortfolioMcpBrowser"));
         app.UseRateLimiter();
         app.UseRequestTimeouts();
     }
