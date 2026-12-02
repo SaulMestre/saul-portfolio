@@ -30,6 +30,7 @@ public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
 
         var listTool = Assert.Single(tools.Tools, tool => tool.Name == "list_projects");
         Assert.True(listTool.InputSchema.GetProperty("properties").TryGetProperty("locale", out _));
+        Assert.Equal("ui://portfolio/projects.html", listTool.Meta?["ui"]?["resourceUri"]?.GetValue<string>());
         var detailsTool = Assert.Single(tools.Tools, tool => tool.Name == "get_project_details");
         Assert.True(detailsTool.InputSchema.GetProperty("properties").TryGetProperty("project_id", out _));
 
@@ -48,6 +49,25 @@ public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
         var httpDetail = await http.GetFromJsonAsync<JsonElement>(
             $"/api/portfolio/projects/professional-portfolio?locale={locale}");
         AssertEquivalent(httpDetail, detail);
+    }
+
+    [Fact]
+    public async Task DiscoversAndReadsBundledProjectExplorer()
+    {
+        using var http = factory.CreateClient();
+        await using var client = await ConnectAsync(http);
+        var resources = await client.ListResourcesAsync();
+        var resource = Assert.Single(resources);
+        Assert.Equal("ui://portfolio/projects.html", resource.Uri);
+        Assert.Equal("text/html;profile=mcp-app", resource.MimeType);
+        var result = await client.ReadResourceAsync("ui://portfolio/projects.html");
+        var html = Assert.IsType<TextResourceContents>(Assert.Single(result.Contents));
+        Assert.Equal(resource.Uri, html.Uri);
+        Assert.Equal(resource.MimeType, html.MimeType);
+        Assert.Contains("<script", html.Text);
+        Assert.Contains("get_project_details", html.Text);
+        Assert.DoesNotContain("<script src=", html.Text);
+        Assert.NotNull(html.Meta?["ui"]?["csp"]);
     }
 
     [Theory]
