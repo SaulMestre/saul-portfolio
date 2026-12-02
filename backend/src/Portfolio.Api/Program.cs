@@ -10,7 +10,7 @@ builder.Services.AddProblemDetails();
 builder.AddPublicReadSecurity();
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
-builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<PortfolioMcpTools>();
+builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<PortfolioMcpTools>().WithResources<PortfolioMcpResources>();
 
 var app = builder.Build();
 app.UseExceptionHandler();
