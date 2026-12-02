@@ -12,6 +12,14 @@ public static class ProjectEndpoints
         group.WithRequestTimeout(TimeSpan.FromSeconds(5));
         group.MapGet("", List);
         group.MapGet("/{id}", Get);
+        app.MapGet("/api/portfolio/openapi.json", OpenApi);
+    }
+
+    private static IResult OpenApi()
+    {
+        var stream = typeof(ProjectEndpoints).Assembly.GetManifestResourceStream("Portfolio.Projects.OpenApi.json")
+            ?? throw new InvalidOperationException("Public project contract is missing.");
+        return Results.File(stream, "application/json");
     }
 
     private static IResult List(string? locale, ProjectQueries queries)

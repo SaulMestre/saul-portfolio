@@ -8,7 +8,7 @@
 200 returns the appropriate public result. Invalid arguments return 400,
 missing or unpublished project returns 404, limits return 429, and
 unexpected failures return sanitized problem details. No mutation route.
-Explicit DTOs and OpenAPI describe actual endpoints. Set limits and
+Explicit DTOs and an embedded OpenAPI 3.1 document at GET /api/portfolio/openapi.json describe actual endpoints. The same public-read host and rate-limit policy applies to the contract. Integration tests compare required properties to serialized HTTP results in both locales. Set limits and
 cancellation at the transport boundary; no raw exception text.
 
 ## MCP

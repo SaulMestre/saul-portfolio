@@ -18,16 +18,16 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 
 ## Phase 3 — US2: Public MCP transport
 
-- [ ] T008 [US2] Write protocol-level tests in backend/tests/Portfolio.Tests for discovery, schemas, annotations, success/invalid calls, publication and HTTP parity.
+- [x] T008 [US2] Write protocol-level tests in backend/tests/Portfolio.Tests for discovery, schemas, annotations, success/invalid calls, publication and HTTP parity.
 - [x] T009 [US2] Register official MCP SDK in Api/Mcp and Program.cs, map /mcp, implement list_projects and get_project_details using the same application queries, structured and textual fallback.
-- [ ] T010 [US2] Implement and test request bounds, host/origin, rate limiting, cancellation and safe errors/logging in Api; verify /health remains independent.
+- [x] T010 [US2] Implement and test request bounds, host/origin, rate limiting, cancellation and safe errors/logging in Api; verify /health remains independent.
 
 ## Phase 4 — US3: Interactive MCP App
 
 - [x] T011 [US3] Write component/bridge tests in frontend/src/mcp and features/projects for View state fields, tool selection, list/detail transitions, invalid result, empty and error states.
 - [x] T012 [US3] Implement React widget with shared ProjectCard/tokens, official bridge, localized labels, safe structured result validation and host theme/keyboard handling; no direct network or arbitrary HTML.
-- [ ] T013 [US3] Implement reproducible HTML build and backend publish resource handoff; test MIME, metadata, actual resource read and clean publish with no separate Node server at runtime.
-- [ ] T014 [US3] Exercise actual built view in reference host with real tool interaction; add browser and accessibility regression tests in frontend/e2e.
+- [x] T013 [US3] Implement reproducible HTML build and backend publish resource handoff; test MIME, metadata, actual resource read and clean publish with no separate Node server at runtime.
+- [x] T014 [US3] Exercise actual built view in reference host with real tool interaction; add browser and accessibility regression tests in frontend/e2e.
 
 ## Phase 5 — Quality and host verification
 
@@ -38,7 +38,7 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 
 ## Verification status
 
-See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T006 requires OpenAPI, T008 requires strict argument validation, T010 requires MCP timeout evidence, and T013–T015 require the final publish/reference-host run and final-head checks. T016–T018 require owner review, approved deployment and real clients.
+See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 includes the new OpenAPI route and contract tests, pending CI. T015 requires the final-head checks and evidence; dependency review tasks T002–T003 remain open until all records are complete. T016–T018 require owner review, approved deployment and real clients.
 
 ## Dependencies
 

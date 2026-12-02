@@ -8,5 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="McpAssets/index.html" LogicalName="Portfolio.Mcp.Projects.html" />
+    <EmbeddedResource Include="Projects/openapi.json" LogicalName="Portfolio.Projects.OpenApi.json" />
   </ItemGroup>
 </Project>

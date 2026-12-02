@@ -68,3 +68,23 @@ strict MCP tool-call argument validation and a cooperative five-second SDK
 execution deadline with protocol and cancellation tests. These changes require
 fresh CI evidence. OpenAPI generation remains outstanding; no claim of real
 ChatGPT or Claude compatibility or deployment.
+
+## Audited reference host and request validation checkpoint
+
+Head 2134aa2a3e48c97046890d3120516a2ef150416c passed engineering run
+46898027447 and secret scanning 46898027431. Backend job 143519621450:
+40 passed, 91.51% line coverage (345/377). The portfolio npm audit before
+reference-host compilation reported zero vulnerabilities, and both language
+cases passed the real sandbox interaction, tool invocation, keyboard,
+themes, responsive layout and accessibility assertions. No upstream monorepo
+install is performed. Frontend job 143519622039: 92 tests passed, 100% in
+all four coverage metrics, 37 production browser tests, one performance test,
+two development tests and zero known npm vulnerabilities. The strict input
+and cooperative deadline tests passed. Release publish succeeded.
+
+The final HTTP contract increment publishes OpenAPI 3.1 as an embedded
+versioned document at /api/portfolio/openapi.json, with tests for both locales,
+actual DTO shape and error status, and the public host restrictions. No new
+package is needed. Its final CI evidence is pending. This is a verified-contract
+approach, not an automatic OpenAPI generator. Real ChatGPT/Claude smoke tests,
+manual visual acceptance and deployment are separate outstanding gates.

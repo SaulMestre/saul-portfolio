@@ -78,7 +78,8 @@ public static class PublicReadSecurity
 
     private static bool IsPublicRead(HttpContext context) =>
         context.Request.Path.StartsWithSegments("/mcp") ||
-        context.Request.Path.StartsWithSegments("/api/portfolio/projects");
+        context.Request.Path.StartsWithSegments("/api/portfolio/projects") ||
+        context.Request.Path.Equals("/api/portfolio/openapi.json");
 
     private static RateLimitPartition<string> Window(string partition, int limit) =>
         RateLimitPartition.GetFixedWindowLimiter(partition, _ => new FixedWindowRateLimiterOptions

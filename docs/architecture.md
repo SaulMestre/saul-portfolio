@@ -59,9 +59,7 @@ Allowed dependencies:
 - Domain -> no other application project.
 
 A single modular backend host is sufficient. Implement modules only as their
-feature specifications require. Publish real contracts using OpenAPI. No
-database, provider integration or admin endpoints are required for the
-initial health endpoint.
+feature specifications require. Publish real contracts using OpenAPI. Feature 005 embeds a versioned OpenAPI 3.1 document for the two project read endpoints, served at /api/portfolio/openapi.json. Integration tests compare the documented response shapes to actual HTTP DTOs in both locales. This small explicit contract avoids an additional runtime package; it is not an automatic OpenAPI generator. Keep it synchronized when the routes or DTOs change. No database, provider integration or admin endpoints are implemented.
 
 ## AI-native interoperability
 
@@ -78,7 +76,7 @@ transport, not a second application core or a replacement for the web chat.
   lifecycle, tool invocation, theme adaptation and navigation.
 - Provide useful structured/text results independently of embedded UI.
   Unsupported hosts and unavailable assistants must not prevent public browsing.
-- Prefer the existing ASP.NET Core host for MCP transport. Choose the supported
+- Prefer the existing ASP.NET Core host for MCP transport. The selected
   SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes two read-only tools and the embedded HTML resource. Actual deployment and real-host compatibility remain pending. Additional runtime services require an ADR.
 - Public MCP access is separate from administration and private chat state.
   Validate publication status, schemas, payload sizes, resource policies,
