@@ -46,3 +46,25 @@ strict rejection of extra MCP arguments and verification of MCP execution
 timeouts require further evidence/implementation. No deployed environment,
 real ChatGPT or Claude compatibility, directory listing or manual visual
 acceptance is claimed. The integrated assistant remains disabled.
+
+## Reference host checkpoint and follow-up
+
+Head 4c72d2639e5c398d65b30d02619ef816d11eaa3f passed engineering run
+46874928549 and secret scanning 46874928611. The Release publish and real
+basic-host sandbox interaction passed in English and Spanish. Backend:
+30 tests, 91.15% line coverage. Frontend: 92 tests, 100% in all four metrics,
+40 browser/performance/showcase tests; portfolio npm audit reported zero
+known vulnerabilities. The upstream monorepo install reported 19 npm audit
+findings (including one critical); those packages were not shipped, but the
+CI exposure is not acceptable as a permanent workflow dependency.
+
+The follow-up builds the unchanged pinned official host and sandbox source
+using only the existing portfolio lock and Vite toolchain. A loopback-only
+Python standard-library fixture serves fixed routes on separate origins and
+applies a restrictive CSP to the sandbox. It never interprets arbitrary paths
+or requested CSP values. No upstream monorepo npm install or lifecycle scripts
+are executed. The existing real-browser assertions remain required. Added
+strict MCP tool-call argument validation and a cooperative five-second SDK
+execution deadline with protocol and cancellation tests. These changes require
+fresh CI evidence. OpenAPI generation remains outstanding; no claim of real
+ChatGPT or Claude compatibility or deployment.

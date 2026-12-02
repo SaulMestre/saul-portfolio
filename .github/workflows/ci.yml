@@ -138,22 +138,20 @@ jobs:
         with:
           repository: modelcontextprotocol/ext-apps
           ref: 7af9a75da720b8a81be0f9aff47b25f75e9530ad # v2.0.4
-          # Express 5 sendFile rejects absolute paths containing hidden directories.
           path: reference-mcp-host
           persist-credentials: false
-      - name: Build locked reference host
-        working-directory: reference-mcp-host
+      - name: Audit locked dependencies before reference host build
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Build pinned reference host with audited portfolio dependencies
+        working-directory: reference-mcp-host/examples/basic-host
         run: |
-          npm ci
-          cd examples/basic-host
-          npm exec --offline -- tsc --noEmit
-          INPUT=index.html npm exec --offline -- vite build --outDir dist-host
-          INPUT=sandbox.html npm exec --offline -- vite build --outDir dist-sandbox
-          mkdir -p dist
-          cp dist-host/index.html dist/index.html
-          cp dist-sandbox/sandbox.html dist/sandbox.html
-          test -s dist/index.html
-          test -s dist/sandbox.html
+          ln -s "$GITHUB_WORKSPACE/frontend/node_modules" node_modules
+          cp "$GITHUB_WORKSPACE/scripts/mcp_reference_host.vite.mts" vite.portfolio.config.mts
+          INPUT=index.html node "$GITHUB_WORKSPACE/frontend/node_modules/vite/bin/vite.js" build --config vite.portfolio.config.mts
+          INPUT=sandbox.html node "$GITHUB_WORKSPACE/frontend/node_modules/vite/bin/vite.js" build --config vite.portfolio.config.mts
+          test -s dist-host/index.html
+          test -s dist-sandbox/sandbox.html
       - name: Install Chromium for MCP App browser verification
         working-directory: frontend
         run: npx playwright install --with-deps chromium
@@ -165,7 +163,7 @@ jobs:
           mkdir -p "$MCP_REFERENCE_EVIDENCE"
           dotnet "$RUNNER_TEMP/portfolio-publish/Portfolio.Api.dll" --urls http://localhost:5080 > "$MCP_REFERENCE_EVIDENCE/api.log" 2>&1 &
           api_pid=$!
-          (cd reference-mcp-host && SERVERS='["http://localhost:5080/mcp"]' npm run serve --workspace @modelcontextprotocol/ext-apps-basic-host) > "$MCP_REFERENCE_EVIDENCE/host.log" 2>&1 &
+          python3 scripts/serve_mcp_reference_host.py reference-mcp-host/examples/basic-host > "$MCP_REFERENCE_EVIDENCE/host.log" 2>&1 &
           host_pid=$!
           trap 'kill "$api_pid" "$host_pid" 2>/dev/null || true' EXIT
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 3 http://localhost:5080/health

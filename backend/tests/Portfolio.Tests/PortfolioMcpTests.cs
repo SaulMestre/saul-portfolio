@@ -91,6 +91,28 @@ public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
         Assert.NotEmpty(Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
     }
 
+    [Theory]
+    [InlineData("list_projects", """{"locale":"en","unexpected":true}""")]
+    [InlineData("list_projects", """{"locale":5}""")]
+    [InlineData("list_projects", """{"locale":null}""")]
+    [InlineData("list_projects", """{}""")]
+    [InlineData("get_project_details", """{"locale":"en","project_id":"professional-portfolio","unexpected":true}""")]
+    [InlineData("get_project_details", """{"locale":"en"}""")]
+    [InlineData("get_project_details", """{"locale":"en","project_id":5}""")]
+    [InlineData("get_project_details", """{"locale":"en","project_id":"bad slug"}""")]
+    public async Task RejectsExtraMissingAndMalformedArguments(string tool, string json)
+    {
+        using var http = factory.CreateClient();
+        await using var client = await ConnectAsync(http);
+        var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
+
+        var result = await client.CallToolAsync(tool, arguments);
+        Assert.True(result.IsError is true);
+        Assert.Null(result.StructuredContent);
+        Assert.Equal("Invalid tool arguments.",
+            Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
     private static async Task<McpClient> ConnectAsync(HttpClient http) =>
         await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
         {

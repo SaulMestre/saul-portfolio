@@ -10,7 +10,13 @@ builder.Services.AddProblemDetails();
 builder.AddPublicReadSecurity();
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
-builder.Services.AddMcpServer().WithHttpTransport(options => options.Stateless = true).WithTools<PortfolioMcpTools>().WithResources<PortfolioMcpResources>();
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithRequestFilters(filters => filters.AddCallToolFilter(next => (context, cancellationToken) =>
+        PortfolioMcpRequestPolicy.ExecuteAsync(context.Params, token => next(context, token),
+            PortfolioMcpRequestPolicy.ExecutionBudget, cancellationToken)))
+    .WithTools<PortfolioMcpTools>()
+    .WithResources<PortfolioMcpResources>();
 
 var app = builder.Build();
 app.UseExceptionHandler();
