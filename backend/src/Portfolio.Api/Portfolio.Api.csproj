@@ -6,4 +6,7 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="McpAssets/index.html" LogicalName="Portfolio.Mcp.Projects.html" />
+  </ItemGroup>
 </Project>
