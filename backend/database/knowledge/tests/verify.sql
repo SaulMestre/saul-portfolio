@@ -10,6 +10,32 @@ BEGIN
         RAISE EXCEPTION 'Published revision was not preserved during upgrade';
     END IF;
 
+    -- Drafts and approved-but-not-indexed revisions are both valid states.
+    IF NOT EXISTS (
+        SELECT 1 FROM knowledge.revisions
+        WHERE id = '10000000-0000-0000-0000-000000000002'
+          AND approved_at IS NULL AND indexed_at IS NULL AND NOT publication_ready
+    ) THEN
+        RAISE EXCEPTION 'Draft state was not preserved';
+    END IF;
+    UPDATE knowledge.revisions SET approved_at = now()
+    WHERE id = '10000000-0000-0000-0000-000000000002';
+    IF NOT EXISTS (
+        SELECT 1 FROM knowledge.revisions
+        WHERE id = '10000000-0000-0000-0000-000000000002'
+          AND approved_at IS NOT NULL AND indexed_at IS NULL AND NOT publication_ready
+    ) THEN
+        RAISE EXCEPTION 'Approval alone must not make a revision publishable';
+    END IF;
+    BEGIN
+        UPDATE knowledge.revisions SET indexed_at = approved_at - interval '1 second'
+        WHERE id = '10000000-0000-0000-0000-000000000002';
+        RAISE EXCEPTION 'Indexing before approval unexpectedly succeeded';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    UPDATE knowledge.revisions SET approved_at = NULL
+    WHERE id = '10000000-0000-0000-0000-000000000002';
+
     BEGIN
         UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000002'
         WHERE id = '00000000-0000-0000-0000-000000000001';

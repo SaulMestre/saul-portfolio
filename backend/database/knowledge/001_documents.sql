@@ -29,7 +29,9 @@ CREATE TABLE knowledge.revisions (
     content_hash text NOT NULL CHECK (content_hash ~ '^[0-9a-f]{64}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
     approved_at timestamptz CHECK (approved_at >= created_at),
-    indexed_at timestamptz CHECK (approved_at IS NOT NULL AND indexed_at >= approved_at),
+    indexed_at timestamptz CHECK (
+        indexed_at IS NULL OR (approved_at IS NOT NULL AND indexed_at >= approved_at)
+    ),
     publication_ready boolean GENERATED ALWAYS AS (
         approved_at IS NOT NULL AND indexed_at IS NOT NULL
     ) STORED,
