@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using NpgsqlTypes;
 using Pgvector;
+using Pgvector.EntityFrameworkCore;
 
 namespace Portfolio.Infrastructure.Knowledge.Persistence;
 
