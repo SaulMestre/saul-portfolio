@@ -5,6 +5,11 @@ in English; UI Spanish/English. Each slice has a focused PR and real checks.
 
 ## PR A — Persistence foundation
 
+Split into A1 (SQL migrations and isolated database checks) and A2 (.NET
+invariants, ports, adapter and authentic dependency locks) for focused review.
+A1 does not complete the entire persistence delivery. T001–T004 remain open
+until their full acceptance evidence exists.
+
 - [ ] T001 Confirm current source layout, exact supported database/driver/vector
   versions and license/advisory status; document rationale and generate locks.
 - [ ] T002 Write deterministic publication/revision invariant tests and implement

@@ -235,6 +235,8 @@ jobs:
             await client.close();
           }
           JS
+      - name: Verify isolated knowledge database migrations and access
+        run: bash scripts/verify_knowledge_database.sh
       - name: Verify backend test gate rejects invalid fixture
         run: python3 scripts/verify_quality_gates.py backend
       - name: Require committed locks

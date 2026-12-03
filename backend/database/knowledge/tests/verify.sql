@@ -1,0 +1,126 @@
+-- Exercise actual PostgreSQL constraints and the pgvector extension.
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM knowledge.schema_migrations) <> 2
+       OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
+       OR current_setting('server_version_num')::integer / 10000 <> 17 THEN
+        RAISE EXCEPTION 'Unexpected migration or database version';
+    END IF;
+    IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
+        RAISE EXCEPTION 'Published revision was not preserved during upgrade';
+    END IF;
+
+    BEGIN
+        UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000002'
+        WHERE id = '00000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'Draft publication unexpectedly succeeded';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+        UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000001'
+        WHERE id = '00000000-0000-0000-0000-000000000002';
+        RAISE EXCEPTION 'Cross-document publication unexpectedly succeeded';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+        UPDATE knowledge.revisions SET indexed_at = NULL
+        WHERE id = '10000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'Active revision invalidation unexpectedly succeeded';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    BEGIN
+        UPDATE knowledge.revisions SET indexed_at = now()
+        WHERE id = '10000000-0000-0000-0000-000000000002';
+        RAISE EXCEPTION 'Unapproved indexing unexpectedly succeeded';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+END $$;
+
+INSERT INTO knowledge.embedding_generations (id, provider, model, model_version, dimensions)
+VALUES ('30000000-0000-0000-0000-000000000001', 'fixture', 'synthetic', '1', 3);
+INSERT INTO knowledge.embeddings (chunk_id, generation_id, dimensions, embedding)
+VALUES
+    ('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 3, '[1,0,0]'),
+    ('20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 3, '[0,1,0]');
+DO $$
+BEGIN
+    BEGIN
+        INSERT INTO knowledge.embeddings (chunk_id, generation_id, dimensions, embedding)
+        VALUES ('20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 3, '[1,0]');
+        RAISE EXCEPTION 'Wrong vector dimension unexpectedly accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO knowledge.embeddings (chunk_id, generation_id, dimensions, embedding)
+        VALUES ('20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 2, '[1,0]');
+        RAISE EXCEPTION 'Wrong generation dimension unexpectedly accepted';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+END $$;
+
+-- Only these views are granted to the non-owner read role.
+CREATE ROLE knowledge_test_reader NOLOGIN;
+GRANT USAGE ON SCHEMA knowledge TO knowledge_test_reader;
+GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings TO knowledge_test_reader;
+SET ROLE knowledge_test_reader;
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM knowledge.published_chunks) <> 1
+       OR EXISTS (SELECT 1 FROM knowledge.published_chunks
+                  WHERE id = '20000000-0000-0000-0000-000000000002')
+       OR EXISTS (SELECT 1 FROM knowledge.published_chunks
+                  WHERE id = '20000000-0000-0000-0000-000000000003') THEN
+        RAISE EXCEPTION 'Private or draft content visible';
+    END IF;
+    IF (SELECT count(*) FROM knowledge.published_embeddings) <> 1
+       OR (SELECT embedding <=> '[1,0,0]'::public.vector FROM knowledge.published_embeddings
+           WHERE generation_id = '30000000-0000-0000-0000-000000000001') IS DISTINCT FROM 0::double precision THEN
+        RAISE EXCEPTION 'Vector retrieval failed or exposed draft';
+    END IF;
+    IF has_table_privilege(current_user, 'knowledge.revisions', 'SELECT')
+       OR has_table_privilege(current_user, 'knowledge.chunks', 'SELECT')
+       OR has_table_privilege(current_user, 'knowledge.embeddings', 'SELECT')
+       OR has_table_privilege(current_user, 'knowledge.documents', 'UPDATE') THEN
+        RAISE EXCEPTION 'Reader has base-table access';
+    END IF;
+    BEGIN
+        PERFORM content FROM knowledge.revisions;
+        RAISE EXCEPTION 'Reader directly accessed original content';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        UPDATE knowledge.documents SET published_revision_id = NULL;
+        RAISE EXCEPTION 'Reader wrote publication state';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END $$;
+RESET ROLE;
+
+-- Publish a replacement atomically. The old content is no longer visible.
+BEGIN;
+UPDATE knowledge.revisions SET approved_at = now(), indexed_at = now()
+WHERE id = '10000000-0000-0000-0000-000000000002';
+UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000002'
+WHERE id = '00000000-0000-0000-0000-000000000001';
+COMMIT;
+SET ROLE knowledge_test_reader;
+DO $$
+BEGIN
+    IF (SELECT array_agg(id) FROM knowledge.published_chunks)
+       IS DISTINCT FROM ARRAY['20000000-0000-0000-0000-000000000002'::uuid] THEN
+        RAISE EXCEPTION 'Replacement publication is not isolated';
+    END IF;
+END $$;
+RESET ROLE;
+UPDATE knowledge.documents SET published_revision_id = NULL
+WHERE id = '00000000-0000-0000-0000-000000000001';
+SET ROLE knowledge_test_reader;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM knowledge.published_chunks)
+       OR EXISTS (SELECT 1 FROM knowledge.published_embeddings) THEN
+        RAISE EXCEPTION 'Retracted knowledge remains visible';
+    END IF;
+END $$;
+RESET ROLE;
+SELECT 'Knowledge persistence integration checks passed' AS result;
