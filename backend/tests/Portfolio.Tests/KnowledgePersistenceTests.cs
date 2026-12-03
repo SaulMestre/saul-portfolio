@@ -1,0 +1,125 @@
+using Npgsql;
+using Portfolio.Domain.Knowledge;
+using Portfolio.Infrastructure.Knowledge;
+using Xunit;
+
+namespace Portfolio.Tests;
+
+public sealed class KnowledgePersistenceTests
+{
+    private static NpgsqlDataSource OpenTestSource(string variable)
+    {
+        var value = Environment.GetEnvironmentVariable(variable)
+            ?? throw new InvalidOperationException("Run the isolated knowledge database test script.");
+        var settings = new NpgsqlConnectionStringBuilder(value);
+        if (settings.Host != "127.0.0.1" || settings.Database != "portfolio_knowledge_clean" ||
+            settings.Username is not ("knowledge_test_operator" or "knowledge_test_public"))
+        {
+            throw new InvalidOperationException("Knowledge tests require the disposable local database.");
+        }
+
+        return NpgsqlDataSource.Create(value);
+    }
+
+    private static KnowledgeRevision Draft(Guid document, string text) =>
+        new(document, Guid.NewGuid(), "Synthetic title", "en", "synthetic source", text);
+
+    private static KnowledgeChunk Chunk(KnowledgeRevision revision) =>
+        new(Guid.NewGuid(), 0, 0, revision.Content.Length, revision.Content);
+
+    [Fact]
+    public async Task PublicationIsAtomicAndOnlyActivePassagesAreReadable()
+    {
+        await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(operatorSource);
+        var reader = new PostgresPublishedKnowledgeReader(readerSource);
+        var first = Draft(Guid.NewGuid(), "Original 'quoted' fixture.");
+        var second = Draft(first.DocumentId, "Replacement fixture.");
+        var firstChunk = Chunk(first);
+        var secondChunk = Chunk(second);
+        var token = CancellationToken.None;
+
+        Assert.Equal(1, await store.AppendDraftAsync(first, token));
+        Assert.Null(await reader.FetchAsync(firstChunk.Id, token));
+        Assert.False(await store.PublishAsync(first.DocumentId, first.Id, token));
+        Assert.False(await store.StoreIndexAsync(first.Id, [firstChunk], token));
+        Assert.True(await store.ApproveAsync(first.Id, token));
+        Assert.False(await store.ApproveAsync(first.Id, token));
+        Assert.False(await store.PublishAsync(first.DocumentId, first.Id, token));
+        Assert.True(await store.StoreIndexAsync(first.Id, [firstChunk], token));
+        Assert.False(await store.StoreIndexAsync(first.Id, [firstChunk], token));
+        Assert.True(await store.PublishAsync(first.DocumentId, first.Id, token));
+        var passage = Assert.IsType<Portfolio.Application.Knowledge.PublishedPassage>(
+            await reader.FetchAsync(firstChunk.Id, token));
+        Assert.Equal(first.Content, passage.Text);
+        Assert.Equal(first.Id, passage.RevisionId);
+        Assert.Equal(first.DocumentId, passage.DocumentId);
+
+        Assert.Equal(2, await store.AppendDraftAsync(second, token));
+        Assert.True(await store.ApproveAsync(second.Id, token));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            store.StoreIndexAsync(second.Id, [secondChunk with { Passage = "wrong" }], token));
+        Assert.False(await store.PublishAsync(first.DocumentId, second.Id, token));
+        Assert.NotNull(await reader.FetchAsync(firstChunk.Id, token));
+        Assert.Null(await reader.FetchAsync(secondChunk.Id, token));
+        Assert.True(await store.StoreIndexAsync(second.Id, [secondChunk], token));
+        Assert.False(await store.PublishAsync(Guid.NewGuid(), second.Id, token));
+        Assert.True(await store.PublishAsync(first.DocumentId, second.Id, token));
+        Assert.Null(await reader.FetchAsync(firstChunk.Id, token));
+        Assert.NotNull(await reader.FetchAsync(secondChunk.Id, token));
+        Assert.True(await store.RetractAsync(first.DocumentId, token));
+        Assert.False(await store.RetractAsync(first.DocumentId, token));
+        Assert.Null(await reader.FetchAsync(secondChunk.Id, token));
+
+        await using var forbidden = readerSource.CreateCommand("SELECT content FROM knowledge.revisions");
+        var error = await Assert.ThrowsAsync<PostgresException>(() => forbidden.ExecuteScalarAsync(token));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+    }
+
+    [Fact]
+    public async Task ConcurrentDraftsGetDistinctRevisionNumbersAndCancellationIsHonored()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var reader = new PostgresPublishedKnowledgeReader(readerSource);
+        var document = Guid.NewGuid();
+        var first = Draft(document, "First fixture");
+        var second = Draft(document, "Second fixture");
+        var token = CancellationToken.None;
+
+        var numbers = await Task.WhenAll(store.AppendDraftAsync(first, token), store.AppendDraftAsync(second, token));
+        Assert.Equal(new[] { 1, 2 }, numbers.Order());
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.AppendDraftAsync(first, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ApproveAsync(first.Id, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.StoreIndexAsync(first.Id, [Chunk(first)], cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PublishAsync(document, first.Id, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.FetchAsync(Guid.NewGuid(), cancellation.Token));
+    }
+
+    [Fact]
+    public async Task FailedChunkInsertRollsBackEntireIndex()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var first = Draft(Guid.NewGuid(), "Existing");
+        var second = Draft(Guid.NewGuid(), "One Two");
+        var occupied = Chunk(first);
+        var initial = new KnowledgeChunk(Guid.NewGuid(), 0, 0, 3, "One");
+        var collision = new KnowledgeChunk(occupied.Id, 1, 4, 7, "Two");
+        var token = CancellationToken.None;
+        await store.AppendDraftAsync(first, token);
+        await store.ApproveAsync(first.Id, token);
+        Assert.True(await store.StoreIndexAsync(first.Id, [occupied], token));
+        await store.AppendDraftAsync(second, token);
+        await store.ApproveAsync(second.Id, token);
+        var error = await Assert.ThrowsAsync<PostgresException>(() => store.StoreIndexAsync(second.Id, [initial, collision], token));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
+        Assert.False(await store.PublishAsync(second.DocumentId, second.Id, token));
+        Assert.True(await store.StoreIndexAsync(second.Id, [initial, collision with { Id = Guid.NewGuid() }], token));
+        Assert.True(await store.PublishAsync(second.DocumentId, second.Id, token));
+    }
+}

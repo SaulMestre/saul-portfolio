@@ -34,7 +34,7 @@ npm run build:mcp
 From the repository root:
 ```sh
 dotnet restore backend/Portfolio.slnx --locked-mode
-dotnet test backend/Portfolio.slnx --no-restore
+bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-restore
 dotnet run --project backend/src/Portfolio.Api --no-restore -- --urls http://localhost:5080
 ```
 

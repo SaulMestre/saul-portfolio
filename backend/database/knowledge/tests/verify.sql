@@ -3,7 +3,7 @@ DO $$
 BEGIN
     IF (SELECT count(*) FROM knowledge.schema_migrations) <> 2
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
-       OR current_setting('server_version_num')::integer / 10000 <> 17 THEN
+       OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
     END IF;
     IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
