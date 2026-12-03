@@ -1,0 +1,42 @@
+name: EF migration scaffold (temporary)
+on:
+  pull_request:
+    branches: [006-knowledge-ingestion]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ef-scaffold.yml'
+permissions:
+  contents: read
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and regenerate lock files
+        run: dotnet restore backend/Portfolio.slnx --force-evaluate
+      - name: Verify locked restore
+        run: dotnet restore backend/Portfolio.slnx --locked-mode
+      - name: Generate initial migration using EF tooling
+        run: |
+          dotnet tool install dotnet-ef --tool-path "$RUNNER_TEMP/ef" --version 10.0.15
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations add InitialKnowledge --project backend/src/Portfolio.Infrastructure --startup-project backend/src/Portfolio.Infrastructure --context PortfolioDbContext --output-dir Knowledge/Persistence/Migrations
+      - name: Export generated files for review
+        if: always()
+        run: |
+          git status --short
+          git diff -- backend
+          find backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations -type f -name '*.cs' -print -exec cat {} \; 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ef-scaffold
+          path: |
+            backend/**/packages.lock.json
+            backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations/*.cs
+          retention-days: 3
