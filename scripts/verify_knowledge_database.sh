@@ -48,9 +48,11 @@ run_sql() {
 run_sql "$database/001_documents.sql"
 run_sql "$database/tests/seed.sql"
 run_sql "$database/002_embeddings.sql"
+run_sql "$database/003_lexical_index.sql"
 # Reapplying must not recreate or erase existing data.
 run_sql "$database/001_documents.sql"
 run_sql "$database/002_embeddings.sql"
+run_sql "$database/003_lexical_index.sql"
 run_sql "$database/tests/verify.sql"
 # Verify the clean installation path independently of the seeded upgrade.
 docker exec "$container" createdb -U postgres portfolio_knowledge_clean
@@ -58,7 +60,7 @@ for migration in "$database"/00*.sql; do
     docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 < "$migration"
 done
 docker exec "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 -c \
-    "DO \$\$ BEGIN IF (SELECT count(*) FROM knowledge.schema_migrations) <> 2 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION 'Clean install failed'; END IF; END \$\$;"
+    "DO \$\$ BEGIN IF (SELECT count(*) FROM knowledge.schema_migrations) <> 3 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION 'Clean install failed'; END IF; END \$\$;"
 
 if [ "$#" -gt 0 ]; then
     operator_password="$(openssl rand -hex 24)"

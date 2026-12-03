@@ -1,10 +1,13 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM knowledge.schema_migrations) <> 2
+    IF (SELECT count(*) FROM knowledge.schema_migrations) <> 3
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
+    END IF;
+    IF to_regclass('knowledge.chunks_lexical_document_idx') IS NULL THEN
+        RAISE EXCEPTION 'Missing lexical index';
     END IF;
     IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
         RAISE EXCEPTION 'Published revision was not preserved during upgrade';
@@ -97,6 +100,12 @@ BEGIN
        OR EXISTS (SELECT 1 FROM knowledge.published_chunks
                   WHERE id = '20000000-0000-0000-0000-000000000003') THEN
         RAISE EXCEPTION 'Private or draft content visible';
+    END IF;
+    IF (SELECT count(*) FROM knowledge.published_chunks
+        WHERE lexical_document @@ plainto_tsquery('pg_catalog.simple', 'architecture')) <> 1
+       OR EXISTS (SELECT 1 FROM knowledge.published_chunks
+        WHERE lexical_document @@ plainto_tsquery('pg_catalog.simple', 'unpublished')) THEN
+        RAISE EXCEPTION 'Lexical baseline exposed private data or missed published text';
     END IF;
     IF (SELECT count(*) FROM knowledge.published_embeddings) <> 1
        OR (SELECT embedding <=> '[1,0,0]'::public.vector FROM knowledge.published_embeddings

@@ -7,6 +7,7 @@ public interface IKnowledgeDocumentStore
 {
     Task<int> AppendDraftAsync(KnowledgeRevision revision, CancellationToken cancellationToken);
     Task<bool> ApproveAsync(Guid revisionId, CancellationToken cancellationToken);
+    Task<KnowledgeRevision?> GetApprovedUnindexedRevisionAsync(Guid revisionId, CancellationToken cancellationToken);
     Task<bool> StoreIndexAsync(Guid revisionId, IReadOnlyList<KnowledgeChunk> chunks, CancellationToken cancellationToken);
     Task<bool> PublishAsync(Guid documentId, Guid revisionId, CancellationToken cancellationToken);
     Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken);

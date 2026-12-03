@@ -59,7 +59,9 @@ Allowed dependencies:
 - Domain -> no other application project.
 
 A single modular backend host is sufficient. Implement modules only as their
-feature specifications require. Publish real contracts using OpenAPI. Feature 005 embeds a versioned OpenAPI 3.1 document for the two project read endpoints, served at /api/portfolio/openapi.json. Integration tests compare the documented response shapes to actual HTTP DTOs in both locales. This small explicit contract avoids an additional runtime package; it is not an automatic OpenAPI generator. Keep it synchronized when the routes or DTOs change. No database, provider integration or admin endpoints are implemented.
+feature specifications require. Publish real contracts using OpenAPI. Feature 005 embeds a versioned OpenAPI 3.1 document for the two project read endpoints, served at /api/portfolio/openapi.json. Integration tests compare the documented response shapes to actual HTTP DTOs in both locales. This small explicit contract avoids an additional runtime package; it is not an automatic OpenAPI generator. Keep it synchronized when the routes or DTOs change. Versioned PostgreSQL migrations and Npgsql knowledge persistence are merged;
+no database is provisioned or registered in the API, and no provider or admin
+endpoints are active.
 
 ## AI-native interoperability
 
@@ -90,9 +92,10 @@ References: [MCP Apps SDK](https://github.com/modelcontextprotocol/ext-apps),
 [OpenAI Apps SDK](https://developers.openai.com/apps-sdk/),
 [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
-## Document knowledge base (proposed)
+## Document knowledge base (in development)
 
-Feature 006 proposes owner-reviewed versioned documents in PostgreSQL with
+Feature 006 implements the persistence foundation for owner-reviewed versioned
+documents in PostgreSQL with
 pgvector as a candidate semantic index and native full-text search. Evaluate
 hybrid retrieval against a lexical baseline before public activation. Only
 active approved revisions enter public search/fetch; the original documents,
@@ -101,7 +104,9 @@ assistants receive bounded evidence via read-only MCP tools and generate their
 own answers; the future web assistant consumes the same Application contract
 and uses a separate generation adapter. Existing project catalog remains
 available until reviewed derived projections replace it with verified parity.
-No database or model has been provisioned. Use the official MCP SDK directly;
+The B1 candidate adds bounded UTF-8 Markdown/text import, deterministic
+chunking and a native lexical index. No public retrieval or operator transport
+is enabled. No database or model has been provisioned. Use the official MCP SDK directly;
 no custom package until real reuse justifies extraction. See
 [feature 006](../specs/006-knowledge-base/plan.md).
 

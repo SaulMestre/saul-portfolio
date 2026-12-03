@@ -10,21 +10,25 @@ invariants, ports, adapter and authentic dependency locks) for focused review.
 A1 merged in PR #24; SQL checks passed in run 47142273468 on PostgreSQL 17.
 A2 targets PostgreSQL 18 to match the proposed shared Render instance. The
 Npgsql 10.0.4 dependency locks were generated and restored in run 47150393176.
-T001–T004 remain open until the combined candidate passes CI. No production
-connection or schema changes have been made.
+A2 merged in PR #25 after all four checks passed (engineering run 47162668480,
+secret scanning 47162668382): 48 tests, 91.90% backend lines, real PostgreSQL 18
+and pgvector 0.8.7. No production connection or schema changes have been made.
 
-- [ ] T001 Confirm current source layout, exact supported database/driver/vector
+- [x] T001 Confirm current source layout, exact supported database/driver/vector
   versions and license/advisory status; document rationale and generate locks.
-- [ ] T002 Write deterministic publication/revision invariant tests and implement
+- [x] T002 Write deterministic publication/revision invariant tests and implement
   Domain/Knowledge and narrow Application persistence contracts.
-- [ ] T003 Add versioned PostgreSQL schema/migrations and isolated pinned
+- [x] T003 Add versioned PostgreSQL schema/migrations and isolated pinned
   PostgreSQL/pgvector integration tests for constraints, revision ownership,
   atomic publication and public-read filtering; no production DB.
-- [ ] T004 Implement minimal infrastructure adapter and local setup; test clean
+- [x] T004 Implement minimal infrastructure adapter and local setup; test clean
   install, re-run behavior, failures, cancellation, retraction, role separation
   and existing API/MCP regression. Verify all required CI before review.
 
 ## PR B — Document ingestion and indexing
+
+B1: T005 import, deterministic splitting and lexical storage; B2: controlled
+operator workflow; B3: embeddings. T005 remains open pending CI.
 
 - [ ] T005 Implement/test bounded UTF-8 text/Markdown import, revision hashes,
   deterministic chunks and lexical search index.

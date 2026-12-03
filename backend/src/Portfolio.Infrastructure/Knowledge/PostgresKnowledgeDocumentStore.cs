@@ -52,6 +52,32 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             WHERE id = @id AND approved_at IS NULL AND indexed_at IS NULL
             """, revisionId, cancellationToken);
 
+    public async Task<KnowledgeRevision?> GetApprovedUnindexedRevisionAsync(Guid revisionId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var command = dataSource.CreateCommand("""
+            SELECT document_id, id, title, locale, source_reference, content, content_hash
+            FROM knowledge.revisions
+            WHERE id = @revision AND approved_at IS NOT NULL AND indexed_at IS NULL
+            """);
+        command.Parameters.AddWithValue("revision", revisionId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var revision = new KnowledgeRevision(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2),
+            reader.GetString(3), reader.GetString(4), reader.GetString(5));
+        if (!string.Equals(revision.ContentHash, reader.GetString(6), StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Stored knowledge revision hash mismatch.");
+        }
+
+        return revision;
+    }
+
     public async Task<bool> StoreIndexAsync(Guid revisionId, IReadOnlyList<KnowledgeChunk> chunks,
         CancellationToken cancellationToken)
     {
