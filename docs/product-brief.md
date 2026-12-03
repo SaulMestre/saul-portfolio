@@ -21,12 +21,13 @@ Present the owner's software projects, technical skills and development process 
 2. Application skeleton, localization, navigation, local development and CI.
 3. Minimal chat-first home with honest availability state and approved featured content when available.
 4. Minimal approved public content and shared application contracts; MCP server and first interactive project view, verified in compatible external assistants.
-5. Conversational engine, approved knowledge, safety controls, evaluation and event panel, reusing public capabilities and interactive views where appropriate.
-6. Remaining project case studies and timeline interactions with approved content and illustrations.
-7. Connection guidance, distribution review, admin, deployment, performance, accessibility and privacy verification.
+5. Document knowledge base: versioned approved sources, PostgreSQL/pgvector, ingestion, lexical baseline and evaluated hybrid retrieval; expose shared retrieval via MCP.
+6. Protected document management and search exploration, then the integrated conversational engine using shared retrieval, safety controls, evaluation and real event panel.
+7. Remaining project case studies, reviewed structured projections and timeline interactions with approved content and illustrations.
+8. Connection guidance, distribution review, remaining administration, deployment, performance, accessibility and privacy verification.
 
 The order can change with owner approval. Each phase requires a feature specification and acceptance criteria before implementation.
 
 ## Open decisions
 
-Visual identity, complete project inventory, public biography and contact content, AI provider, knowledge retrieval approach, session persistence and retention, hosting configuration, and any shared engine extraction. No commercial project's private code or data is assumed available for publication.
+Visual identity, complete project inventory, public biography and contact content, AI generation and embedding providers, measured hybrid retrieval activation, database hosting and access configuration, session persistence and retention, hosting configuration, and any shared engine extraction. No commercial project's private code or data is assumed available for publication.

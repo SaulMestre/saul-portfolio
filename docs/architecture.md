@@ -1,6 +1,6 @@
 # Architecture
 
-Status: localized web shell, public project catalog, HTTP API and MCP tools/resource implemented in feature 005; real-host release verification is pending. Other capabilities remain proposed. The
+Status: localized web shell, public project catalog, HTTP API and MCP tools/resource implemented in feature 005; ChatGPT preview accepted by owner on 2026-12-03; Claude and public release verification remain pending. Other capabilities remain proposed. The
 constitution is authoritative. See [the foundation plan](../specs/002-engineering-foundation/plan.md)
 for the implementation sequence and decision rationale.
 
@@ -77,17 +77,33 @@ transport, not a second application core or a replacement for the web chat.
 - Provide useful structured/text results independently of embedded UI.
   Unsupported hosts and unavailable assistants must not prevent public browsing.
 - Prefer the existing ASP.NET Core host for MCP transport. The selected
-  SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes two read-only tools and the embedded HTML resource. Actual deployment and real-host compatibility remain pending. Additional runtime services require an ADR.
+  SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes two read-only tools and the embedded HTML resource. A free Render HTTPS preview is live, and direct ChatGPT tool calls plus owner acceptance are recorded in feature 005. Claude is deferred; public release remains separate. Additional runtime services require an ADR.
 - Public MCP access is separate from administration and private chat state.
   Validate publication status, schemas, payload sizes, resource policies,
   rate limits and safe links on the appropriate server/host boundaries. Explicit configured browser origins can use CORS only for the MCP route, without credentials or wildcard origins. Defaults allow local host names and no cross-origin browsers.
-- Protocol tests, embedded-view tests and real ChatGPT/Claude smoke tests are
-  release criteria for any compatibility claim. Directory listing and visitor
+- Protocol tests, embedded-view tests and independent real-client verification
+  are required for each host compatibility claim. The owner deferred Claude
+  testing for the initial ChatGPT preview. Directory listing and visitor
   onboarding are separate from transport implementation.
 
 References: [MCP Apps SDK](https://github.com/modelcontextprotocol/ext-apps),
 [OpenAI Apps SDK](https://developers.openai.com/apps-sdk/),
 [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+## Document knowledge base (proposed)
+
+Feature 006 proposes owner-reviewed versioned documents in PostgreSQL with
+pgvector as a candidate semantic index and native full-text search. Evaluate
+hybrid retrieval against a lexical baseline before public activation. Only
+active approved revisions enter public search/fetch; the original documents,
+revision provenance and publication policy remain authoritative. External
+assistants receive bounded evidence via read-only MCP tools and generate their
+own answers; the future web assistant consumes the same Application contract
+and uses a separate generation adapter. Existing project catalog remains
+available until reviewed derived projections replace it with verified parity.
+No database or model has been provisioned. Use the official MCP SDK directly;
+no custom package until real reuse justifies extraction. See
+[feature 006](../specs/006-knowledge-base/plan.md).
 
 ## Product capabilities (future)
 
