@@ -1,0 +1,62 @@
+# Tasks: Document Knowledge Base and RAG Foundation
+
+**Prerequisite**: Owner approves specification and plan. Engineering artifacts
+in English; UI Spanish/English. Each slice has a focused PR and real checks.
+
+## PR A — Persistence foundation
+
+- [ ] T001 Confirm current source layout, exact supported database/driver/vector
+  versions and license/advisory status; document rationale and generate locks.
+- [ ] T002 Write deterministic publication/revision invariant tests and implement
+  Domain/Knowledge and narrow Application persistence contracts.
+- [ ] T003 Add versioned PostgreSQL schema/migrations and isolated pinned
+  PostgreSQL/pgvector integration tests for constraints, revision ownership,
+  atomic publication and public-read filtering; no production DB.
+- [ ] T004 Implement minimal infrastructure adapter and local setup; test clean
+  install, re-run behavior, failures, cancellation, retraction, role separation
+  and existing API/MCP regression. Verify all required CI before review.
+
+## PR B — Document ingestion and indexing
+
+- [ ] T005 Implement/test bounded UTF-8 text/Markdown import, revision hashes,
+  deterministic chunks and lexical search index.
+- [ ] T006 Implement/test controlled operator commands for review, index,
+  publication, reindex and retract; distinguish failures from success.
+- [ ] T007 Review multilingual embedding model/provider, dimensions, cost,
+  privacy and limits with owner; implement versioned embedding adapter/index
+  generation using deterministic fixtures and no paid CI calls.
+
+## PR C — Retrieval and evaluation
+
+- [ ] T008 Implement/test shared bounded search and fetch, active-publication
+  filtering and safe item reference contract.
+- [ ] T009 Establish reviewed evaluation dataset and thresholds before testing;
+  compare lexical baseline with exact-vector/hybrid retrieval; record quality,
+  latency, no-answer cases and operational costs.
+- [ ] T010 Gate semantic activation on recorded benefit and owner review;
+  preserve lexical path or revise design if results do not justify it.
+
+## PR D — MCP integration
+
+- [ ] T011 Test and implement read-only search/fetch tools with canonical public
+  source item URLs, structured/text compatibility and typed HTTP contract
+  where exposed; preserve existing tools, security and UI fallback.
+- [ ] T012 Run full locked CI and real protocol/negative tests. After separate
+  owner approval, deploy to preview and test ChatGPT. Claude deferred.
+
+## Subsequent separate features
+
+- [ ] T013 Specify protected web manager/explorer with identity and security
+  requirements, then implement through a separate approved feature.
+- [ ] T014 Specify integrated web assistant over shared retrieval; provider,
+  context, outcome events, privacy and spending controls. No generation here.
+- [ ] T015 Plan migration of structured catalog to reviewed projections with
+  stable identifiers and parity; no duplicate manually maintained facts.
+
+## Traceability
+
+FR-001–004: T001–T010; FR-005: T001,T004,T007–T012;
+FR-006: T008,T011–T012; FR-007: T002–T006,T013;
+FR-008: T004,T011–T012,T015; FR-009: T001–T012.
+SC-001: T002–T006; SC-002: T003,T007–T010;
+SC-003: T011–T012; SC-004: all implementation slices.

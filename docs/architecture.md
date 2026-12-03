@@ -90,6 +90,21 @@ References: [MCP Apps SDK](https://github.com/modelcontextprotocol/ext-apps),
 [OpenAI Apps SDK](https://developers.openai.com/apps-sdk/),
 [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
+## Document knowledge base (proposed)
+
+Feature 006 proposes owner-reviewed versioned documents in PostgreSQL with
+pgvector as a candidate semantic index and native full-text search. Evaluate
+hybrid retrieval against a lexical baseline before public activation. Only
+active approved revisions enter public search/fetch; the original documents,
+revision provenance and publication policy remain authoritative. External
+assistants receive bounded evidence via read-only MCP tools and generate their
+own answers; the future web assistant consumes the same Application contract
+and uses a separate generation adapter. Existing project catalog remains
+available until reviewed derived projections replace it with verified parity.
+No database or model has been provisioned. Use the official MCP SDK directly;
+no custom package until real reuse justifies extraction. See
+[feature 006](../specs/006-knowledge-base/plan.md).
+
 ## Product capabilities (future)
 
 - Portfolio content: verified profile and project case studies.
