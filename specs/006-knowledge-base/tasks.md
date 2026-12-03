@@ -7,8 +7,11 @@ in English; UI Spanish/English. Each slice has a focused PR and real checks.
 
 Split into A1 (SQL migrations and isolated database checks) and A2 (.NET
 invariants, ports, adapter and authentic dependency locks) for focused review.
-A1 does not complete the entire persistence delivery. T001–T004 remain open
-until their full acceptance evidence exists.
+A1 merged in PR #24; SQL checks passed in run 47142273468 on PostgreSQL 17.
+A2 targets PostgreSQL 18 to match the proposed shared Render instance. The
+Npgsql 10.0.4 dependency locks were generated and restored in run 47150393176.
+T001–T004 remain open until the combined candidate passes CI. No production
+connection or schema changes have been made.
 
 - [ ] T001 Confirm current source layout, exact supported database/driver/vector
   versions and license/advisory status; document rationale and generate locks.

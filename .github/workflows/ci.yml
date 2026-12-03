@@ -121,7 +121,7 @@ jobs:
         run: dotnet restore backend/Portfolio.slnx --locked-mode
       - run: dotnet build backend/Portfolio.slnx --no-restore --configuration Release
       - name: Test backend and collect application coverage
-        run: dotnet test backend/Portfolio.slnx --no-build --configuration Release --collect "Code Coverage;Format=Cobertura" --settings backend/coverage.runsettings --results-directory "${{ runner.temp }}/backend-coverage"
+        run: bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-build --configuration Release --collect "Code Coverage;Format=Cobertura" --settings backend/coverage.runsettings --results-directory "${{ runner.temp }}/backend-coverage"
       - name: Summarize backend coverage
         run: python3 scripts/report_backend_coverage.py "${{ runner.temp }}/backend-coverage"
       - name: Retain backend coverage
@@ -235,8 +235,6 @@ jobs:
             await client.close();
           }
           JS
-      - name: Verify isolated knowledge database migrations and access
-        run: bash scripts/verify_knowledge_database.sh
       - name: Verify backend test gate rejects invalid fixture
         run: python3 scripts/verify_quality_gates.py backend
       - name: Require committed locks

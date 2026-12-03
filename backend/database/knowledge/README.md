@@ -1,28 +1,31 @@
 # Knowledge persistence
 
-This increment introduces SQL migrations only. It does not configure the
-portfolio API or any deployed database. Application-level document validation,
-immutable revision writes, indexing completeness and transaction orchestration
-remain the next persistence increment. Database constraints provide defense
+SQL migrations and the .NET persistence adapters are included. Neither adapter
+is registered in the API composition root. The operator validates immutable
+revisions and exact, complete supplied chunks before marking a revision indexed.
+Offsets are UTF-16 code units. Automatic chunking, reindexing and embedding
+provider calls are later work. Database constraints provide defense
 in depth for publication readiness, document ownership and vector dimensions;
 they do not independently establish that an operator reviewed the content or
 that indexing is complete.
 
 ## Versions and local verification
 
-PostgreSQL 17 (17.12 in the pinned image) and pgvector 0.8.7 are the initial
+PostgreSQL 18 (matching the proposed Render target) and pgvector 0.8.7 are the initial
 test target. The test image is pinned by its multi-platform manifest digest:
-`pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd`.
+`pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782`.
 Both upstream projects use the PostgreSQL License. The image tag/digest and
-extension support were reviewed on 2026-12-03. No .NET package is added in this
-increment; driver selection, package audit and real lock generation remain open.
+extension support were reviewed on 2026-12-03. Npgsql 10.0.4 is pinned (PostgreSQL License); NuGet generated the locks and
+verified locked restore with audit in workflow 47150393176. No ORM or vector
+client dependency is required for this slice.
 Deployment requires a separate target-version and security review, including
 the image/base packages and actual hosted extension availability.
 
 References:
 - https://www.postgresql.org/about/licence/
 - https://github.com/pgvector/pgvector
-- https://hub.docker.com/layers/pgvector/pgvector/0.8.7-pg17/images/sha256-0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce
+- https://hub.docker.com/layers/pgvector/pgvector/0.8.7-pg18/images/sha256-48b9f223ddc9879c5b0d0e07b005ba62f9d3065e2c06c02743b6115e49ef9311
+- https://www.nuget.org/packages/Npgsql/10.0.4
 - https://render.com/docs/postgresql-extensions
 
 From the repository root, with Docker running:
@@ -34,8 +37,11 @@ bash scripts/verify_knowledge_database.sh
 The script creates a disposable network-isolated database with no published
 ports or host mounts. It tests a seeded upgrade, reapplication, a clean install,
 real vector operations, read-role permissions, draft isolation and retraction.
-Trust authentication is restricted to that ephemeral test container; never
-use it for a deployed database. Cleanup removes the container and its volume.
+For the .NET suite, run `bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-restore` after the normal locked restore and widget build.
+The script creates a separate clean database, grants distinct test operator and
+reader roles, and passes randomized credentials only to the test process. A
+random loopback port is published only in this mode. Test code rejects nonlocal
+hosts and unexpected database/role names. Cleanup removes the container and volume.
 
 ## Migration and access
 
@@ -56,7 +62,9 @@ references, original content or private metadata through the public views.
 
 A publication pointer is constrained to an approved/indexed revision of its
 own document. Switching it or clearing it changes subsequent view reads.
-Application use cases will validate complete index state before publication.
+The adapter validates complete supplied passage coverage before marking indexed;
+lexical indexing is the initial publication requirement. No semantic generation
+is activated. The later workflow must enforce operator identity and review.
 The embedding table accepts multiple generations but enforces vector
 dimensions. No generation is active yet; the retrieval adapter must filter
 one generation before ranking. No semantic search, external API or paid
