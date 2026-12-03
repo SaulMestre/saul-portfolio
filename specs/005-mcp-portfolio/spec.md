@@ -114,3 +114,10 @@ No integrated model provider, AI chat engine, visitor accounts, admin CMS,
 database, CV, timeline, public directory submission or additional project
 publication. No paid infrastructure or production deployment without
 separate owner approval. Do not copy private code or data from other projects.
+
+## Owner-approved preview scope amendment (2026-12-03)
+
+The owner accepted the ChatGPT preview and explicitly deferred Claude testing.
+For this increment, FR-010 and SC-005 require ChatGPT preview evidence only.
+This does not waive independent verification before a future Claude support
+claim or public rollout. See verification.md for observed evidence and limits.

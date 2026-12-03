@@ -84,3 +84,9 @@ before implementation. No empty future module directories.
 
 See [contracts](contracts/interfaces.md), [research](research.md),
 [data model](data-model.md), [quickstart](quickstart.md) and [tasks](tasks.md).
+
+## Preview scope update
+
+2026-12-03: owner accepted ChatGPT preview and deferred Claude. Step 6 is
+limited to the accepted ChatGPT test for this increment. Any additional host
+requires its own evidence before compatibility is claimed.

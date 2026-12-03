@@ -32,13 +32,13 @@ Tests are mandatory. All source/technical artifacts English, UI ES/EN.
 ## Phase 5 — Quality and host verification
 
 - [x] T015 Run full locked build, tests, audit, formatter and existing required checks; record coverage and evidence in specs/005-mcp-portfolio/verification.md. Preserve current floors; no disabling checks.
-- [ ] T016 Obtain owner code review; request approval for HTTPS test deployment with cost/configuration disclosed.
-- [ ] T017 Verify real ChatGPT and Claude connections independently; record results, restrictions and fallback. Do not claim compatibility before evidence.
+- [x] T016 Obtain owner code review; request approval for HTTPS test deployment with cost/configuration disclosed.
+- [x] T017 Verify ChatGPT preview connection and record observed tool results and owner-reported acceptance. Claude deferred by owner on 2026-12-03; no compatibility claim. Broader release verification remains separate.
 - [ ] T018 Update architecture and completed tasks from actual results; keep public CTA, directory submission and integrated chatbot outside this scope.
 
 ## Verification status
 
-See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 and T015 are verified by the final PR #20 head and merged implementation record; dependency review tasks T002–T003 remain open until all records are complete. T016–T018 require owner review, approved deployment and real clients.
+See [verification.md](verification.md) for the actual green checkpoint and remaining evidence. Tasks with incomplete acceptance criteria remain unchecked. T008, T010, T013 and T014 have green evidence at head 2134aa2. T006 and T015 are verified by the final PR #20 head and merged implementation record; dependency review tasks T002–T003 remain open until all records are complete. T016–T017 have owner-approved preview evidence; T018 remains open for final release documentation. Claude and manual visual acceptance are deferred, not passed.
 
 ## Dependencies
 
