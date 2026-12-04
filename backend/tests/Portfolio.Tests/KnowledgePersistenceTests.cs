@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using System.Text;
 using Portfolio.Application.Knowledge;
@@ -138,6 +139,25 @@ public sealed class KnowledgePersistenceTests
     }
 
     [Fact]
+    public async Task ConcurrentIndexAttemptsCommitOnlyOnce()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var draft = Draft(Guid.NewGuid(), "Concurrent index fixture");
+        var chunk = Chunk(draft);
+        var token = CancellationToken.None;
+        await store.AppendDraftAsync(draft, token);
+        Assert.True(await store.ApproveAsync(draft.Id, token));
+
+        var results = await Task.WhenAll(
+            store.StoreIndexAsync(draft.Id, [chunk], token),
+            store.StoreIndexAsync(draft.Id, [chunk], token));
+        Assert.Single(results, result => result);
+        Assert.True(await store.PublishAsync(draft.DocumentId, draft.Id, token));
+        Assert.Null(await store.GetApprovedUnindexedRevisionAsync(draft.Id, token));
+    }
+
+    [Fact]
     public async Task FailedChunkInsertRollsBackEntireIndex()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
@@ -153,8 +173,9 @@ public sealed class KnowledgePersistenceTests
         Assert.True(await store.StoreIndexAsync(first.Id, [occupied], token));
         await store.AppendDraftAsync(second, token);
         await store.ApproveAsync(second.Id, token);
-        var error = await Assert.ThrowsAsync<PostgresException>(() => store.StoreIndexAsync(second.Id, [initial, collision], token));
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => store.StoreIndexAsync(second.Id, [initial, collision], token));
+        var databaseError = Assert.IsType<PostgresException>(error.InnerException);
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, databaseError.SqlState);
         Assert.False(await store.PublishAsync(second.DocumentId, second.Id, token));
         Assert.True(await store.StoreIndexAsync(second.Id, [initial, collision with { Id = Guid.NewGuid() }], token));
         Assert.True(await store.PublishAsync(second.DocumentId, second.Id, token));

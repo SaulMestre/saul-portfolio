@@ -59,9 +59,12 @@ Allowed dependencies:
 - Domain -> no other application project.
 
 A single modular backend host is sufficient. Implement modules only as their
-feature specifications require. Publish real contracts using OpenAPI. Feature 005 embeds a versioned OpenAPI 3.1 document for the two project read endpoints, served at /api/portfolio/openapi.json. Integration tests compare the documented response shapes to actual HTTP DTOs in both locales. This small explicit contract avoids an additional runtime package; it is not an automatic OpenAPI generator. Keep it synchronized when the routes or DTOs change. Versioned PostgreSQL migrations and Npgsql knowledge persistence are merged;
-no database is provisioned or registered in the API, and no provider or admin
-endpoints are active.
+feature specifications require. Publish real contracts using OpenAPI. Feature 005 embeds a versioned OpenAPI 3.1 document for the two project read endpoints, served at /api/portfolio/openapi.json. Integration tests compare the documented response shapes to actual HTTP DTOs in both locales. This small explicit contract avoids an additional runtime package; it is not an automatic OpenAPI generator. Keep it synchronized when the routes or DTOs change. EF Core owns versioned PostgreSQL migrations and knowledge persistence.
+Parameterized SQL is retained for PostgreSQL row locks, conflict-safe document
+creation and restricted published-view reads. The dedicated Render database was
+checked by the owner; its knowledge schema was empty and vector 0.8.7 available.
+No hosted migration or API database registration has been performed; no provider
+or admin endpoints are active.
 
 ## AI-native interoperability
 
@@ -104,9 +107,9 @@ assistants receive bounded evidence via read-only MCP tools and generate their
 own answers; the future web assistant consumes the same Application contract
 and uses a separate generation adapter. Existing project catalog remains
 available until reviewed derived projections replace it with verified parity.
-The B1 candidate adds bounded UTF-8 Markdown/text import, deterministic
+B1 adds bounded UTF-8 Markdown/text import, deterministic
 chunking and a native lexical index. No public retrieval or operator transport
-is enabled. No database or model has been provisioned. Use the official MCP SDK directly;
+is enabled. No embedding model has been provisioned. Use the official MCP SDK directly;
 no custom package until real reuse justifies extraction. See
 [feature 006](../specs/006-knowledge-base/plan.md).
 
