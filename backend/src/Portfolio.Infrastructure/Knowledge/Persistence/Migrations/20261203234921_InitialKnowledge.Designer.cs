@@ -26,7 +26,7 @@ namespace Portfolio.Infrastructure.Knowledge.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "public", "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Portfolio.Infrastructure.Knowledge.Persistence.ChunkRow", b =>
