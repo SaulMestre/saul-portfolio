@@ -1,7 +1,7 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM knowledge.schema_migrations) <> 3
+    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 1
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
@@ -10,7 +10,7 @@ BEGIN
         RAISE EXCEPTION 'Missing lexical index';
     END IF;
     IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
-        RAISE EXCEPTION 'Published revision was not preserved during upgrade';
+        RAISE EXCEPTION 'Published revision was not preserved during reapplication';
     END IF;
 
     -- Drafts and approved-but-not-indexed revisions are both valid states.
