@@ -45,20 +45,24 @@ run_sql() {
     docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge -v ON_ERROR_STOP=1 < "$1"
 }
 
-run_sql "$database/001_documents.sql"
+# Generate the idempotent script from the committed EF migrations, never handwritten DDL.
+# Running it inside this disposable container preserves the isolated default mode.
+migration_sql="$(mktemp)"
+trap 'rm -f "$migration_sql"; cleanup' EXIT
+dotnet tool restore --tool-manifest "$root/.config/dotnet-tools.json"
+dotnet tool run dotnet-ef -- migrations script --idempotent \
+    --project "$root/backend/src/Portfolio.Infrastructure" \
+    --startup-project "$root/backend/src/Portfolio.Infrastructure" \
+    --context PortfolioDbContext --output "$migration_sql"
+run_sql "$migration_sql"
 run_sql "$database/tests/seed.sql"
-run_sql "$database/002_embeddings.sql"
-# Reapplying must not recreate or erase existing data.
-run_sql "$database/001_documents.sql"
-run_sql "$database/002_embeddings.sql"
+run_sql "$migration_sql"
 run_sql "$database/tests/verify.sql"
-# Verify the clean installation path independently of the seeded upgrade.
+# Verify a second, empty database independently.
 docker exec "$container" createdb -U postgres portfolio_knowledge_clean
-for migration in "$database"/00*.sql; do
-    docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 < "$migration"
-done
-docker exec "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 -c \
-    "DO \$\$ BEGIN IF (SELECT count(*) FROM knowledge.schema_migrations) <> 2 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION 'Clean install failed'; END IF; END \$\$;"
+docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 < "$migration_sql"
+docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 -c \
+    'DO $$ BEGIN IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 1 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION '\''Clean install failed'\''; END IF; END $$;'
 
 if [ "$#" -gt 0 ]; then
     operator_password="$(openssl rand -hex 24)"

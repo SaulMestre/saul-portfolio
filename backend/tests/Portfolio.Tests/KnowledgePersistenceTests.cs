@@ -1,4 +1,6 @@
 using Npgsql;
+using System.Text;
+using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
 using Portfolio.Infrastructure.Knowledge;
 using Xunit;
@@ -98,6 +100,41 @@ public sealed class KnowledgePersistenceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.StoreIndexAsync(first.Id, [Chunk(first)], cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PublishAsync(document, first.Id, cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.FetchAsync(Guid.NewGuid(), cancellation.Token));
+    }
+
+    [Fact]
+    public async Task ImportsAndIndexesApprovedStoredTextWithoutPublishingAutomatically()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var reader = new PostgresPublishedKnowledgeReader(readerSource);
+        var ingestion = new KnowledgeIngestion(store);
+        var token = CancellationToken.None;
+        var request = new KnowledgeImportRequest(Guid.NewGuid(), Guid.NewGuid(), "Synthetic title",
+            "es", "fixture", "knowledge.md");
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes("# Prueba\r\n\r\nArquitectura de ejemplo"));
+        Assert.Equal(1, await ingestion.ImportAsync(request, input, token));
+        Assert.False(await ingestion.IndexAsync(request.RevisionId, token));
+        Assert.False(await ingestion.IndexAsync(Guid.NewGuid(), token));
+        Assert.True(await store.ApproveAsync(request.RevisionId, token));
+        var revision = Assert.IsType<KnowledgeRevision>(
+            await store.GetApprovedUnindexedRevisionAsync(request.RevisionId, token));
+        var chunk = Assert.Single(KnowledgeChunker.Split(revision, token));
+        Assert.True(await ingestion.IndexAsync(request.RevisionId, token));
+        Assert.False(await ingestion.IndexAsync(request.RevisionId, token));
+        Assert.Null(await reader.FetchAsync(chunk.Id, token));
+        Assert.True(await store.PublishAsync(request.DocumentId, request.RevisionId, token));
+        var passage = Assert.IsType<PublishedPassage>(await reader.FetchAsync(chunk.Id, token));
+        Assert.Equal("# Prueba\n\nArquitectura de ejemplo", passage.Text);
+        await using var lexical = readerSource.CreateCommand("""
+            SELECT count(*) FROM knowledge.published_chunks WHERE id = @id
+            AND lexical_document @@ plainto_tsquery('pg_catalog.simple', 'arquitectura')
+            """);
+        lexical.Parameters.AddWithValue("id", chunk.Id);
+        Assert.Equal(1L, (long)(await lexical.ExecuteScalarAsync(token))!);
+        Assert.True(await store.RetractAsync(request.DocumentId, token));
+        Assert.Equal(0L, (long)(await lexical.ExecuteScalarAsync(token))!);
     }
 
     [Fact]

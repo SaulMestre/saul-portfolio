@@ -3,8 +3,9 @@
 SQL migrations and the .NET persistence adapters are included. Neither adapter
 is registered in the API composition root. The operator validates immutable
 revisions and exact, complete supplied chunks before marking a revision indexed.
-Offsets are UTF-16 code units. Automatic chunking, reindexing and embedding
-provider calls are later work. Database constraints provide defense
+Offsets are UTF-16 code units. The B1 candidate adds automatic import, chunking
+and a generated lexical index. Reindexing and embedding provider calls remain
+later work. Database constraints provide defense
 in depth for publication readiness, document ownership and vector dimensions;
 they do not independently establish that an operator reviewed the content or
 that indexing is complete.
@@ -69,3 +70,23 @@ The embedding table accepts multiple generations but enforces vector
 dimensions. No generation is active yet; the retrieval adapter must filter
 one generation before ranking. No semantic search, external API or paid
 calls are implemented in this slice.
+
+## Document ingestion (B1)
+
+Internal Application use cases accept a bounded stream and metadata for a .md
+or .txt file, not a local path or URL. UTF-8 is strict; remove a leading BOM,
+normalize line endings to LF and hash the normalized text. Markdown is kept as
+literal source text; no HTML rendering or external resource fetching. Import
+creates only a draft. Indexing retrieves the approved, unindexed revision
+from storage, verifies its hash and stores complete chunks transactionally.
+The algorithm uses a 1,600 UTF-16-unit target, prefers paragraph/heading or
+word boundaries and uses up to 129 units of overlap for hard splits, preserving
+surrogate pairs. IDs derive from revision ID, algorithm version, ordinal and
+offsets. Token counts are not guaranteed: actual tokenizer limits are required
+before provider calls. No automatic publication or embedding calls.
+
+Migration 003 adds a generated PostgreSQL simple-config tsvector and GIN index
+and extends the published view without exposing original/private metadata.
+This is the lexical baseline, not a claim of bilingual ranking quality or
+index plan performance. Language-aware ranking and exact identifiers will be
+evaluated in PR C. No public search endpoint or operator CLI yet.

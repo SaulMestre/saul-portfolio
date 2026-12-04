@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Pgvector.EntityFrameworkCore;
+using Portfolio.Infrastructure.Knowledge.Persistence;
 using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
 
@@ -6,6 +9,11 @@ namespace Portfolio.Infrastructure.Knowledge;
 
 public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) : IKnowledgeDocumentStore
 {
+    private PortfolioDbContext CreateContext() => new(
+        new DbContextOptionsBuilder<PortfolioDbContext>()
+            .UseNpgsql(dataSource, options => options.UseVector())
+            .Options);
+
     public async Task<int> AppendDraftAsync(KnowledgeRevision revision, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -51,6 +59,29 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             UPDATE knowledge.revisions SET approved_at = now()
             WHERE id = @id AND approved_at IS NULL AND indexed_at IS NULL
             """, revisionId, cancellationToken);
+
+    public async Task<KnowledgeRevision?> GetApprovedUnindexedRevisionAsync(Guid revisionId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var context = CreateContext();
+        var row = await context.Revisions.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.Id == revisionId && r.ApprovedAt != null && r.IndexedAt == null,
+                cancellationToken);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var revision = new KnowledgeRevision(row.DocumentId, row.Id, row.Title,
+            row.Locale, row.SourceReference, row.Content);
+        if (!string.Equals(revision.ContentHash, row.ContentHash, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Stored knowledge revision hash mismatch.");
+        }
+
+        return revision;
+    }
 
     public async Task<bool> StoreIndexAsync(Guid revisionId, IReadOnlyList<KnowledgeChunk> chunks,
         CancellationToken cancellationToken)
@@ -122,11 +153,15 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    public Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken) =>
-        ChangeAsync("""
-            UPDATE knowledge.documents SET published_revision_id = NULL
-            WHERE id = @id AND published_revision_id IS NOT NULL
-            """, documentId, cancellationToken);
+    public async Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var context = CreateContext();
+        return await context.Documents
+            .Where(d => d.Id == documentId && d.PublishedRevisionId != null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.PublishedRevisionId, (Guid?)null),
+                cancellationToken) == 1;
+    }
 
     private async Task<bool> ChangeAsync(string sql, Guid id, CancellationToken cancellationToken)
     {
