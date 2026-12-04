@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Pgvector.EntityFrameworkCore;
 using Portfolio.Application.Knowledge;
+using Portfolio.Infrastructure.Knowledge.Persistence;
 
 namespace Portfolio.Infrastructure.Knowledge;
 
@@ -9,19 +12,14 @@ public sealed class PostgresPublishedKnowledgeReader(NpgsqlDataSource dataSource
     public async Task<PublishedPassage?> FetchAsync(Guid chunkId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await using var command = dataSource.CreateCommand("""
-            SELECT id, document_id, revision_id, title, locale, ordinal, passage, approved_at
-            FROM knowledge.published_chunks WHERE id = @id
-            """);
-        command.Parameters.AddWithValue("id", chunkId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new PublishedPassage(reader.GetGuid(0), reader.GetGuid(1), reader.GetGuid(2),
-            reader.GetString(3), reader.GetString(4), reader.GetInt32(5), reader.GetString(6),
-            reader.GetDateTime(7));
+        await using var context = new PortfolioDbContext(new DbContextOptionsBuilder<PortfolioDbContext>()
+            .UseNpgsql(dataSource, options => options.UseVector()).Options);
+        // Keep this projection bound to the restricted database view, never base tables.
+        return await context.Database.SqlQuery<PublishedPassage>($"""
+            SELECT id AS "Id", document_id AS "DocumentId", revision_id AS "RevisionId",
+                   title AS "Title", locale AS "Locale", ordinal AS "Ordinal",
+                   passage AS "Text", approved_at AS "ApprovedAt"
+            FROM knowledge.published_chunks WHERE id = {chunkId}
+            """).SingleOrDefaultAsync(cancellationToken);
     }
 }
