@@ -1,0 +1,72 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Pgvector;
+using Pgvector.EntityFrameworkCore;
+using Portfolio.Infrastructure.Knowledge.Persistence;
+using Xunit;
+
+namespace Portfolio.Tests;
+
+public sealed class KnowledgeEfModelTests
+{
+    [Fact]
+    public void ModelUsesNativePostgresTypesAndPreservesCoreConstraints()
+    {
+        using var context = new PortfolioDbContextFactory().CreateDbContext([]);
+        var ddl = context.Database.GenerateCreateScript();
+        Assert.Contains("CREATE SCHEMA", ddl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("vector", ddl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("tsvector", ddl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("chunks_lexical_document_idx", ddl, StringComparison.Ordinal);
+        Assert.Contains("USING gin", ddl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("revisions_content_hash_check", ddl, StringComparison.Ordinal);
+        Assert.Contains("embeddings_generation_id_dimensions_fkey", ddl, StringComparison.Ordinal);
+        Assert.Contains("GENERATED ALWAYS AS", ddl, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CommittedMigrationMatchesModelAndPreservesPublicationSecurity()
+    {
+        using var context = new PortfolioDbContextFactory().CreateDbContext([]);
+        var migration = Assert.Single(context.Database.GetMigrations());
+        Assert.EndsWith("_InitialKnowledge", migration, StringComparison.Ordinal);
+        Assert.False(context.Database.HasPendingModelChanges());
+
+        var migrator = context.GetService<IMigrator>();
+        var up = migrator.GenerateScript(Migration.InitialDatabase, migration,
+            MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Contains("__EFMigrationsHistory", up, StringComparison.Ordinal);
+        Assert.Contains("active_revision", up, StringComparison.Ordinal);
+        Assert.Contains("FOREIGN KEY", up, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CREATE VIEW knowledge.published_chunks WITH (security_barrier = true)", up,
+            StringComparison.Ordinal);
+        Assert.Contains("CREATE VIEW knowledge.published_embeddings WITH (security_barrier = true)", up,
+            StringComparison.Ordinal);
+        Assert.Contains("REVOKE ALL ON ALL TABLES IN SCHEMA knowledge FROM PUBLIC", up,
+            StringComparison.Ordinal);
+        Assert.Contains("chunks_lexical_document_idx", up, StringComparison.Ordinal);
+        Assert.Contains("vector_dims", up, StringComparison.Ordinal);
+
+        var down = migrator.GenerateScript(migration, Migration.InitialDatabase);
+        var dropViews = down.IndexOf("DROP VIEW knowledge.published_embeddings", StringComparison.Ordinal);
+        var dropConstraint = down.IndexOf("DROP CONSTRAINT active_revision", StringComparison.Ordinal);
+        var dropTables = down.IndexOf("DROP TABLE", StringComparison.OrdinalIgnoreCase);
+        Assert.True(dropViews >= 0 && dropConstraint > dropViews && dropTables > dropConstraint,
+            "Rollback must remove the dependent views and circular foreign key before dropping tables.");
+        Assert.DoesNotContain("DROP EXTENSION", down, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void VectorDistanceAndGenerationFilterTranslateWithoutConnecting()
+    {
+        using var context = new PortfolioDbContextFactory().CreateDbContext([]);
+        var generation = Guid.NewGuid();
+        var queryVector = new Vector(new float[] { 1, 0, 0 });
+        var sql = context.Embeddings.Where(e => e.GenerationId == generation)
+            .OrderBy(e => e.Embedding.CosineDistance(queryVector))
+            .Take(10).ToQueryString();
+        Assert.Contains("generation_id", sql, StringComparison.Ordinal);
+        Assert.Contains("<=>", sql, StringComparison.Ordinal);
+    }
+}
