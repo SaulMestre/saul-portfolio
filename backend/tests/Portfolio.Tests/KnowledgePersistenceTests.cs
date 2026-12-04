@@ -152,7 +152,7 @@ public sealed class KnowledgePersistenceTests
         var results = await Task.WhenAll(
             store.StoreIndexAsync(draft.Id, [chunk], token),
             store.StoreIndexAsync(draft.Id, [chunk], token));
-        Assert.Single(results.Where(result => result));
+        Assert.Single(results, result => result);
         Assert.True(await store.PublishAsync(draft.DocumentId, draft.Id, token));
         Assert.Null(await store.GetApprovedUnindexedRevisionAsync(draft.Id, token));
     }
