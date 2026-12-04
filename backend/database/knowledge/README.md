@@ -1,9 +1,9 @@
 # Knowledge persistence
 
-SQL migrations and the .NET persistence adapters are included. Neither adapter
+EF Core migrations and the .NET persistence adapters are included. Neither adapter
 is registered in the API composition root. The operator validates immutable
 revisions and exact, complete supplied chunks before marking a revision indexed.
-Offsets are UTF-16 code units. The B1 candidate adds automatic import, chunking
+Offsets are UTF-16 code units. B1 adds automatic import, chunking
 and a generated lexical index. Reindexing and embedding provider calls remain
 later work. Database constraints provide defense
 in depth for publication readiness, document ownership and vector dimensions;
@@ -16,9 +16,9 @@ PostgreSQL 18 (matching the proposed Render target) and pgvector 0.8.7 are the i
 test target. The test image is pinned by its multi-platform manifest digest:
 `pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782`.
 Both upstream projects use the PostgreSQL License. The image tag/digest and
-extension support were reviewed on 2026-12-03. Npgsql 10.0.4 is pinned (PostgreSQL License); NuGet generated the locks and
-verified locked restore with audit in workflow 47150393176. No ORM or vector
-client dependency is required for this slice.
+extension support were reviewed on 2026-12-03. Npgsql 10.0.4, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4,
+EF Core Design 10.0.15 and Pgvector.EntityFrameworkCore 0.3.0 are pinned.
+The SDK-generated locks, EF model and migration were validated in PR #27.
 Deployment requires a separate target-version and security review, including
 the image/base packages and actual hosted extension availability.
 
@@ -29,14 +29,16 @@ References:
 - https://www.nuget.org/packages/Npgsql/10.0.4
 - https://render.com/docs/postgresql-extensions
 
-From the repository root, with Docker running:
+From the repository root, with .NET 10 SDK and Docker running, restore locked dependencies:
 
 ```sh
+dotnet restore backend/Portfolio.slnx --locked-mode
+dotnet tool restore
 bash scripts/verify_knowledge_database.sh
 ```
 
 The script creates a disposable network-isolated database with no published
-ports or host mounts. It tests a seeded upgrade, reapplication, a clean install,
+ports or host mounts. It tests a clean installation, reapplication with seeded data,
 real vector operations, read-role permissions, draft isolation and retraction.
 For the .NET suite, run `bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-restore` after the normal locked restore and widget build.
 The script creates a separate clean database, grants distinct test operator and
@@ -46,8 +48,24 @@ hosts and unexpected database/role names. Cleanup removes the container and volu
 
 ## Migration and access
 
-Execute numbered migrations in order with psql -X -v ON_ERROR_STOP=1 as the
-migration owner. Each migration is transactional and records its version.
+EF Core is the sole schema migration mechanism. Migrations live in
+`backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations`.
+The local tool manifest pins dotnet-ef 10.0.15. From the repository root:
+
+```sh
+dotnet tool restore
+dotnet ef migrations list --no-connect --project backend/src/Portfolio.Infrastructure --startup-project backend/src/Portfolio.Infrastructure --context PortfolioDbContext
+dotnet ef migrations add MigrationName --project backend/src/Portfolio.Infrastructure --startup-project backend/src/Portfolio.Infrastructure --context PortfolioDbContext --output-dir Knowledge/Persistence/Migrations
+dotnet ef migrations bundle --project backend/src/Portfolio.Infrastructure --startup-project backend/src/Portfolio.Infrastructure --context PortfolioDbContext --configuration Release --output efbundle
+```
+
+Review and test migrations before deployment. Apply with an explicitly configured
+migration-owner connection using a controlled migration job; do not put credentials
+in source control or logs. EF tracks applied migrations in `public.__EFMigrationsHistory`.
+The initial migration preserves the security-barrier views and composite publication
+foreign key, including special SQL where needed. Never run EnsureCreated against
+the target. An existing legacy schema requires a separately reviewed adoption procedure;
+never fabricate migration history.
 Use one migration operator at a time; no automatic API startup migration.
 Run against a dedicated development database first; production requires
 verified backup/recovery, target version, separate credentials and owner
@@ -85,7 +103,7 @@ surrogate pairs. IDs derive from revision ID, algorithm version, ordinal and
 offsets. Token counts are not guaranteed: actual tokenizer limits are required
 before provider calls. No automatic publication or embedding calls.
 
-Migration 003 adds a generated PostgreSQL simple-config tsvector and GIN index
+The initial EF migration adds a generated PostgreSQL simple-config tsvector and GIN index
 and extends the published view without exposing original/private metadata.
 This is the lexical baseline, not a claim of bilingual ranking quality or
 index plan performance. Language-aware ranking and exact identifiers will be
