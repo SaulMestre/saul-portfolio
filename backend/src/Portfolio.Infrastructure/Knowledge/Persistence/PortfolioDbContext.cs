@@ -153,13 +153,16 @@ public sealed class PortfolioDbContextFactory : IDesignTimeDbContextFactory<Port
         }
 
         if (settings.Database != "portfolio" || settings.Username != "portfolio_migrator" ||
-            string.IsNullOrWhiteSpace(settings.Host) || string.IsNullOrWhiteSpace(settings.Password) ||
+            string.IsNullOrWhiteSpace(settings.Host) || settings.Host.Contains(',') ||
+            string.IsNullOrWhiteSpace(settings.Password) ||
             settings.SslMode != SslMode.VerifyFull)
         {
             throw new InvalidOperationException(
                 "Hosted migrations require the portfolio database, dedicated migration role and VerifyFull TLS.");
         }
 
+        // Keep EF history in public regardless of role/database search_path defaults.
+        settings.SearchPath = "public";
         return settings.ConnectionString;
     }
 }
