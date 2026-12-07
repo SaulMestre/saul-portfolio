@@ -80,8 +80,10 @@ role separation before proposing reuse; do not touch unrelated databases.
    deterministic chunking, lexical index, operator review/publish/retract and
    safe failures. Select embedding model/dimensions only with approved price,
    privacy and budget. Add replaceable adapter and version-aware index jobs.
-   Keep the first operator interface local/controlled; protected web manager
-   is a separately approved slice with identity/security review.
+   Keep the first operator workflow in Application with no public transport.
+   The owner prefers a minimal private web manager rather than a temporary
+   CLI. Specify its identity/security controls separately after B2; add
+   embeddings and search preview only when their own prerequisites are met.
 3. **Hybrid retrieval and evaluation**: shared search/fetch, lexical baseline,
    candidate semantic ranking and fusion. Freeze reviewed evaluation dataset
    and thresholds before comparing; verify negative cases and real database

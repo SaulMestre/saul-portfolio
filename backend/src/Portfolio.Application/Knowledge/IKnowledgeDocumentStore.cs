@@ -5,6 +5,7 @@ namespace Portfolio.Application.Knowledge;
 // Operator capability only; never register it in a public transport.
 public interface IKnowledgeDocumentStore
 {
+    Task<KnowledgeRevisionReview?> GetRevisionForReviewAsync(Guid documentId, Guid revisionId, CancellationToken cancellationToken);
     Task<int> AppendDraftAsync(KnowledgeRevision revision, CancellationToken cancellationToken);
     Task<bool> ApproveAsync(Guid revisionId, CancellationToken cancellationToken);
     Task<KnowledgeRevision?> GetApprovedUnindexedRevisionAsync(Guid revisionId, CancellationToken cancellationToken);

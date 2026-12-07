@@ -139,6 +139,94 @@ public sealed class KnowledgePersistenceTests
     }
 
     [Fact]
+    public async Task OperatorWorkflowReviewsPublishesReindexesAndRetracts()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var reader = new PostgresPublishedKnowledgeReader(readerSource);
+        var workflow = new KnowledgeDocumentWorkflow(store);
+        var token = CancellationToken.None;
+        var first = Draft(Guid.NewGuid(), "Original content.");
+        await store.AppendDraftAsync(first, token);
+        var review = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(first.DocumentId, first.Id, token));
+        Assert.Equal(first.Content, review.Revision.Content);
+        Assert.Equal(1, review.RevisionNumber);
+        Assert.Null(review.ApprovedAt);
+        Assert.Null(review.IndexedAt);
+        Assert.False(review.IsPublished);
+        Assert.Null(await workflow.ReviewAsync(Guid.NewGuid(), first.Id, token));
+        Assert.Equal(KnowledgePublicationOutcome.NotFound,
+            await workflow.PublishReviewedAsync(Guid.NewGuid(), first.Id, token));
+
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(first.DocumentId, first.Id, token));
+        review = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(first.DocumentId, first.Id, token));
+        Assert.NotNull(review.ApprovedAt);
+        Assert.NotNull(review.IndexedAt);
+        Assert.True(review.IsPublished);
+        var firstChunk = Assert.Single(KnowledgeChunker.Split(first, token));
+
+        var replacementId = Guid.NewGuid();
+        Assert.Equal(2, await workflow.StageReindexAsync(first.DocumentId, first.Id, replacementId, token));
+        var replacement = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(first.DocumentId, replacementId, token));
+        Assert.Equal(first.ContentHash, replacement.Revision.ContentHash);
+        Assert.False(replacement.IsPublished);
+        Assert.Null(replacement.ApprovedAt);
+        var replacementChunk = Assert.Single(KnowledgeChunker.Split(replacement.Revision, token));
+        Assert.NotNull(await reader.FetchAsync(firstChunk.Id, token));
+        Assert.Null(await reader.FetchAsync(replacementChunk.Id, token));
+
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(first.DocumentId, replacementId, token));
+        Assert.Null(await reader.FetchAsync(firstChunk.Id, token));
+        Assert.NotNull(await reader.FetchAsync(replacementChunk.Id, token));
+        Assert.True(await workflow.RetractAsync(first.DocumentId, token));
+        Assert.False(await workflow.RetractAsync(first.DocumentId, token));
+        Assert.Null(await reader.FetchAsync(replacementChunk.Id, token));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            workflow.ReviewAsync(first.DocumentId, first.Id, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            workflow.RetractAsync(first.DocumentId, cancellation.Token));
+    }
+
+    [Fact]
+    public async Task WorkflowIndexFailureLeavesPreviousPublicationIntact()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var reader = new PostgresPublishedKnowledgeReader(readerSource);
+        var workflow = new KnowledgeDocumentWorkflow(store);
+        var token = CancellationToken.None;
+        var first = Draft(Guid.NewGuid(), "Original fixture.");
+        var second = Draft(first.DocumentId, "Replacement fixture.");
+        var secondChunk = Assert.Single(KnowledgeChunker.Split(second, token));
+        var occupied = Chunk(first) with { Id = secondChunk.Id };
+        await store.AppendDraftAsync(first, token);
+        await store.ApproveAsync(first.Id, token);
+        Assert.True(await store.StoreIndexAsync(first.Id, [occupied], token));
+        Assert.True(await store.PublishAsync(first.DocumentId, first.Id, token));
+        await store.AppendDraftAsync(second, token);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            workflow.PublishReviewedAsync(second.DocumentId, second.Id, token));
+        var review = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(second.DocumentId, second.Id, token));
+        Assert.NotNull(review.ApprovedAt);
+        Assert.Null(review.IndexedAt);
+        Assert.False(review.IsPublished);
+        var passage = Assert.IsType<PublishedPassage>(await reader.FetchAsync(occupied.Id, token));
+        Assert.Equal(first.Id, passage.RevisionId);
+        Assert.Equal(first.Content, passage.Text);
+    }
+
+    [Fact]
     public async Task ConcurrentIndexAttemptsCommitOnlyOnce()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
