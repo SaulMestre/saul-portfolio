@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Npgsql;
 using NpgsqlTypes;
 using Pgvector;
 using Pgvector.EntityFrameworkCore;
@@ -126,13 +127,43 @@ public sealed class PortfolioDbContextFactory : IDesignTimeDbContextFactory<Port
 {
     public PortfolioDbContext CreateDbContext(string[] args)
     {
-        // Scaffolding needs a provider but no actual database connection.
-        // Database commands must pass an explicit --connection to the EF tool.
+        // Design-time scaffolding remains offline unless the dedicated migration job
+        // explicitly supplies its connection. Never use the API's runtime credentials.
+        var configured = Environment.GetEnvironmentVariable("PORTFOLIO_MIGRATION_CONNECTION");
+        var connection = configured is null
+            ? "Host=127.0.0.1;Port=1;Database=portfolio_design_only;Username=design_only;Timeout=1"
+            : ValidateHostedMigrationConnection(configured);
         var options = new DbContextOptionsBuilder<PortfolioDbContext>()
-            .UseNpgsql("Host=127.0.0.1;Port=1;Database=portfolio_design_only;Username=design_only;Timeout=1",
-                npgsql => npgsql.UseVector())
+            .UseNpgsql(connection, npgsql => npgsql.UseVector())
             .Options;
         return new PortfolioDbContext(options);
+    }
+
+    public static string ValidateHostedMigrationConnection(string connection)
+    {
+        NpgsqlConnectionStringBuilder settings;
+        try
+        {
+            settings = new NpgsqlConnectionStringBuilder(connection);
+        }
+        catch (ArgumentException)
+        {
+            // Do not include potentially sensitive connection-string contents.
+            throw new InvalidOperationException("Invalid portfolio migration connection configuration.");
+        }
+
+        if (settings.Database != "portfolio" || settings.Username != "portfolio_migrator" ||
+            string.IsNullOrWhiteSpace(settings.Host) || settings.Host.Contains(',') ||
+            string.IsNullOrWhiteSpace(settings.Password) ||
+            settings.SslMode != SslMode.VerifyFull)
+        {
+            throw new InvalidOperationException(
+                "Hosted migrations require the portfolio database, dedicated migration role and VerifyFull TLS.");
+        }
+
+        // Keep EF history in public regardless of role/database search_path defaults.
+        settings.SearchPath = "public";
+        return settings.ConnectionString;
     }
 }
 
