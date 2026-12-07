@@ -108,3 +108,29 @@ and extends the published view without exposing original/private metadata.
 This is the lexical baseline, not a claim of bilingual ranking quality or
 index plan performance. Language-aware ranking and exact identifiers will be
 evaluated in PR C. No public search endpoint or operator CLI yet.
+
+
+## Hosted preview release
+
+The manual GitHub Actions workflow `portfolio-preview-release.yml` requires
+successful push checks on the exact main commit, serializes releases and
+applies EF migrations before optionally requesting a Render deploy pinned to
+that commit. Auto-deploy must remain disabled in Render. The deploy request
+does not establish that the service is live; verify deployment status and health
+in Render. Use backward-compatible migrations because the previous application
+version remains live during migration and deployment.
+
+Before the first run, verify backup/recovery, the external TLS endpoint and
+certificate, and provision a dedicated login `portfolio_migrator` with
+ownership/creation privileges limited to the portfolio database and its
+migration objects, including history in public. Verify that it cannot access
+other application data; PostgreSQL roles are cluster-wide and PUBLIC grants
+must be considered. Verify vector is already installed in public. Do not
+change shared database privileges without owner review. Configure the GitHub
+Actions secret `PORTFOLIO_MIGRATION_CONNECTION` with the external Npgsql
+connection string (Database=portfolio, Username=portfolio_migrator,
+SSL Mode=VerifyFull). Never use the shared instance administrator.
+Configure `RENDER_PREVIEW_DEPLOY_HOOK` only for the existing portfolio preview
+service. Do not paste credentials into chat or logs. First run with deploy
+unchecked, verify migration history and grants, then run with deploy checked.
+No hosted migration has been executed by this change.
