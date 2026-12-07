@@ -31,10 +31,12 @@ B1: T005 import, deterministic splitting and lexical storage; B2: controlled
 operator application workflow; B3: embeddings. B1 merged in PR #26; EF migration
 and preview release checks followed in PRs #27–29. The owner prefers a single
 private web manager over a temporary CLI. B2 stays transport-independent.
+B2 merged in PR #30 after engineering run 47803960298 and secret scanning
+47803960296 passed on its head: 73 tests, 93.72% backend lines.
 
 - [x] T005 Implement/test bounded UTF-8 text/Markdown import, revision hashes,
   deterministic chunks and lexical search index.
-- [ ] T006 Implement/test internal operator use cases for review, index,
+- [x] T006 Implement/test internal operator use cases for review, index,
   publication, reindex and retract; distinguish failures from success. No
   unauthenticated transport; private web management is separately specified.
 - [ ] T007 Review multilingual embedding model/provider, dimensions, cost,
@@ -65,7 +67,9 @@ The owner prefers to specify the minimal protected manager after B2, before
 adding embeddings. Search preview follows retrieval; no public admin routes.
 
 - [ ] T013 Specify protected web manager/explorer with identity and security
-  requirements, then implement through a separate approved feature.
+  requirements, then implement through a separate approved feature. The
+  manager is specified in [feature 007](../007-admin-knowledge-manager/spec.md);
+  the search explorer follows retrieval.
 - [ ] T014 Specify integrated web assistant over shared retrieval; provider,
   context, outcome events, privacy and spending controls. No generation here.
 - [ ] T015 Plan migration of structured catalog to reviewed projections with
