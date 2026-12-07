@@ -63,8 +63,9 @@ feature specifications require. Publish real contracts using OpenAPI. Feature 00
 Parameterized SQL is retained for PostgreSQL row locks, conflict-safe document
 creation and restricted published-view reads. The dedicated Render database was
 checked by the owner; its knowledge schema was empty and vector 0.8.7 available.
-No hosted migration or API database registration has been performed; no provider
-or admin endpoints are active.
+The owner verified the initial hosted preview migration and the controlled
+release workflow. API database registration remains disabled; no provider or
+admin endpoints are active.
 
 ## AI-native interoperability
 
@@ -108,8 +109,9 @@ own answers; the future web assistant consumes the same Application contract
 and uses a separate generation adapter. Existing project catalog remains
 available until reviewed derived projections replace it with verified parity.
 B1 adds bounded UTF-8 Markdown/text import, deterministic
-chunking and a native lexical index. No public retrieval or operator transport
-is enabled. No embedding model has been provisioned. Use the official MCP SDK directly;
+chunking and a native lexical index. B2 coordinates review, explicit publication
+with indexing, staged reindexing and retraction in Application. No public
+retrieval or operator transport is enabled. No embedding model has been provisioned. Use the official MCP SDK directly;
 no custom package until real reuse justifies extraction. See
 [feature 006](../specs/006-knowledge-base/plan.md).
 

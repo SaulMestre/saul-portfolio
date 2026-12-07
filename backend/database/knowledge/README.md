@@ -4,8 +4,8 @@ EF Core migrations and the .NET persistence adapters are included. Neither adapt
 is registered in the API composition root. The operator validates immutable
 revisions and exact, complete supplied chunks before marking a revision indexed.
 Offsets are UTF-16 code units. B1 adds automatic import, chunking
-and a generated lexical index. Reindexing and embedding provider calls remain
-later work. Database constraints provide defense
+and a generated lexical index. B2 adds internal publication and reindex staging;
+embedding provider calls remain later work. Database constraints provide defense
 in depth for publication readiness, document ownership and vector dimensions;
 they do not independently establish that an operator reviewed the content or
 that indexing is complete.
@@ -107,7 +107,26 @@ The initial EF migration adds a generated PostgreSQL simple-config tsvector and 
 and extends the published view without exposing original/private metadata.
 This is the lexical baseline, not a claim of bilingual ranking quality or
 index plan performance. Language-aware ranking and exact identifiers will be
-evaluated in PR C. No public search endpoint or operator CLI yet.
+evaluated in PR C. No public search endpoint or operator CLI.
+
+## Document lifecycle (B2)
+
+The internal workflow reads a single immutable revision for owner review,
+including revision number, approval/index timestamps and active publication
+status. Import continues to create a draft. An explicit publish action approves
+the reviewed revision, completes lexical indexing, then switches the publication
+pointer. Expected rejected steps have distinct outcomes; unexpected database
+failures and cancellation propagate instead of returning success. A retry can
+resume an approved or indexed revision without repeating completed steps.
+
+Reindex stages a new draft from an approved source, preserving content and
+provenance with a new revision ID. Explicit publication rebuilds the index and
+switches the pointer; the old publication remains active until then. Retraction
+clears the active pointer without deleting revision history. No embeddings,
+provider fees, schema migration, API registration or public routes are added.
+The future single-owner web manager must authenticate and authorize every
+operation, show safe failures and prevent concurrent duplicate submissions.
+Do not invoke these commands from a public transport.
 
 
 ## Hosted preview release

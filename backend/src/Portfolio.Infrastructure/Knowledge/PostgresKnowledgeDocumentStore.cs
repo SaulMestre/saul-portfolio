@@ -14,6 +14,21 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             .UseNpgsql(dataSource, options => options.UseVector())
             .Options);
 
+    public async Task<KnowledgeRevisionReview?> GetRevisionForReviewAsync(Guid documentId, Guid revisionId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var context = CreateContext();
+        var result = await (from revision in context.Revisions.AsNoTracking()
+            join document in context.Documents.AsNoTracking() on revision.DocumentId equals document.Id
+            where revision.DocumentId == documentId && revision.Id == revisionId
+            select new { Row = revision, IsPublished = document.PublishedRevisionId == revision.Id })
+            .SingleOrDefaultAsync(cancellationToken);
+        return result is null ? null : new KnowledgeRevisionReview(
+            ReadVerifiedRevision(result.Row), result.Row.RevisionNumber, result.Row.CreatedAt,
+            result.Row.ApprovedAt, result.Row.IndexedAt, result.IsPublished);
+    }
+
     public async Task<int> AppendDraftAsync(KnowledgeRevision revision, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -76,6 +91,11 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             return null;
         }
 
+        return ReadVerifiedRevision(row);
+    }
+
+    private static KnowledgeRevision ReadVerifiedRevision(RevisionRow row)
+    {
         var revision = new KnowledgeRevision(row.DocumentId, row.Id, row.Title,
             row.Locale, row.SourceReference, row.Content);
         if (!string.Equals(revision.ContentHash, row.ContentHash, StringComparison.Ordinal))

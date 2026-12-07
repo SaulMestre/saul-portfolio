@@ -28,12 +28,15 @@ and pgvector 0.8.7. No production connection or schema changes have been made.
 ## PR B — Document ingestion and indexing
 
 B1: T005 import, deterministic splitting and lexical storage; B2: controlled
-operator workflow; B3: embeddings. T005 remains open pending CI.
+operator application workflow; B3: embeddings. B1 merged in PR #26; EF migration
+and preview release checks followed in PRs #27–29. The owner prefers a single
+private web manager over a temporary CLI. B2 stays transport-independent.
 
-- [ ] T005 Implement/test bounded UTF-8 text/Markdown import, revision hashes,
+- [x] T005 Implement/test bounded UTF-8 text/Markdown import, revision hashes,
   deterministic chunks and lexical search index.
-- [ ] T006 Implement/test controlled operator commands for review, index,
-  publication, reindex and retract; distinguish failures from success.
+- [ ] T006 Implement/test internal operator use cases for review, index,
+  publication, reindex and retract; distinguish failures from success. No
+  unauthenticated transport; private web management is separately specified.
 - [ ] T007 Review multilingual embedding model/provider, dimensions, cost,
   privacy and limits with owner; implement versioned embedding adapter/index
   generation using deterministic fixtures and no paid CI calls.
@@ -56,7 +59,10 @@ operator workflow; B3: embeddings. T005 remains open pending CI.
 - [ ] T012 Run full locked CI and real protocol/negative tests. After separate
   owner approval, deploy to preview and test ChatGPT. Claude deferred.
 
-## Subsequent separate features
+## Separate features
+
+The owner prefers to specify the minimal protected manager after B2, before
+adding embeddings. Search preview follows retrieval; no public admin routes.
 
 - [ ] T013 Specify protected web manager/explorer with identity and security
   requirements, then implement through a separate approved feature.
