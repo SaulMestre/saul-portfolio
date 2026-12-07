@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql;
 using Pgvector;
 using Pgvector.EntityFrameworkCore;
 using Portfolio.Infrastructure.Knowledge.Persistence;
@@ -55,6 +56,29 @@ public sealed class KnowledgeEfModelTests
         Assert.True(dropViews >= 0 && dropConstraint > dropViews && dropTables > dropConstraint,
             "Rollback must remove the dependent views and circular foreign key before dropping tables.");
         Assert.DoesNotContain("DROP EXTENSION", down, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("onceinicial", "portfolio_migrator", "VerifyFull")]
+    [InlineData("portfolio", "onceinicial_user", "VerifyFull")]
+    [InlineData("portfolio", "portfolio_migrator", "Require")]
+    public void HostedMigrationRejectsWrongDatabaseRoleOrTls(string database, string role, string tls)
+    {
+        var connection = $"Host=example.invalid;Database={database};Username={role};Password=fixture;SSL Mode={tls}";
+        Assert.Throws<InvalidOperationException>(() =>
+            PortfolioDbContextFactory.ValidateHostedMigrationConnection(connection));
+    }
+
+    [Fact]
+    public void HostedMigrationUsesExplicitPublicHistorySearchPath()
+    {
+        var connection = PortfolioDbContextFactory.ValidateHostedMigrationConnection(
+            "Host=example.invalid;Database=portfolio;Username=portfolio_migrator;Password=fixture;SSL Mode=VerifyFull;Search Path=other");
+        var settings = new NpgsqlConnectionStringBuilder(connection);
+        Assert.Equal("public", settings.SearchPath);
+        Assert.Equal("portfolio", settings.Database);
+        Assert.Throws<InvalidOperationException>(() =>
+            PortfolioDbContextFactory.ValidateHostedMigrationConnection("invalid connection string"));
     }
 
     [Fact]
