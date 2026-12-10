@@ -80,9 +80,34 @@ retry after denial/expiry and the explicitly unavailable state.
 The .NET SDK 11.0.100 was installed, but local locked restore was blocked by the
 execution environment's security review. Docker is not installed. Backend
 compilation, the new OAuth callback regression, PostgreSQL integration and
-backend coverage must be verified by the existing isolated CI workflow.
+backend coverage were subsequently verified by the isolated CI workflow below.
 The earlier Windows backend results are historical, not verification of the
 follow-up commit. No live OAuth credentials or hosted database were used.
+
+### Isolated GitHub Actions verification
+
+The first CI run (48585096428) exposed five PostgreSQL integration failures.
+The keyset query lacked whitespace before its cursor predicate, and lifecycle
+integration tests were rebuilding a data source from a potentially redacted
+connection string. The follow-up fixes preserve the validated disposable
+connection and make summary status reflect only confirmed lifecycle outcomes.
+A regression covers rejected publication after successful retraction.
+
+CI run 48585739287 on `29b75726e1f9509926b50ee6c0fbdeb6fc148fb5` passed all
+engineering checks with the original quality gates intact:
+
+| Check | Result |
+|---|---|
+| `dotnet restore backend/Portfolio.slnx --locked-mode` | Passed. |
+| `dotnet build backend/Portfolio.slnx --no-restore --configuration Release` | Passed. |
+| `bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-build --configuration Release --collect "Code Coverage;Format=Cobertura" --settings backend/coverage.runsettings --results-directory <runner-temp>/backend-coverage` | Passed: 138 tests, no failures or skips; isolated PostgreSQL migrations, role checks and integration tests passed. |
+| Backend executable line coverage | 89.31% (4129/4623); exceeds 85%. |
+| Full frontend CI | Passed, including locked formatter, lint, typecheck, coverage, production build, Chromium, visual/performance verification, fixture rejection and dependency audit. |
+| MCP reference host, preview Docker image smoke check and backend negative gate probe | Passed. |
+| Spec Kit and secret scanning | Passed (secret scanning run 48585739533). |
+
+No hosted database, OAuth secret, migration or deployment was used. This is
+local/CI implementation evidence only.
 
 ### Outstanding design limitation
 
