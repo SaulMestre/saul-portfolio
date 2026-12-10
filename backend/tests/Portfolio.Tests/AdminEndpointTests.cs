@@ -70,14 +70,16 @@ public sealed class AdminEndpointTests
             value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task OAuthCallbackUsesThePkceVerifierAndRevokesTheTemporaryToken()
+    [Theory]
+    [InlineData("es")]
+    [InlineData("en")]
+    public async Task OAuthCallbackUsesThePkceVerifierAndRevokesTheTemporaryToken(string locale)
     {
         var provider = new FakeGitHubHandler(revokeSuccessfully: true);
         using var providerClient = new HttpClient(provider, disposeHandler: false);
         await using var app = await StartTestApp(providerClient);
         using var client = CreateClient(app);
-        using var challenge = await client.GetAsync("/api/admin/auth/github?locale=en");
+        using var challenge = await client.GetAsync($"/api/admin/auth/github?locale={locale}");
         var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
         var state = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query)["state"]
             .ToString();
@@ -90,7 +92,7 @@ public sealed class AdminEndpointTests
         using var response = await client.SendAsync(callback);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/en/admin", response.Headers.Location?.ToString());
+        Assert.Equal($"http://127.0.0.1:3000/{locale}/admin", response.Headers.Location?.ToString());
         Assert.False(string.IsNullOrWhiteSpace(provider.CodeVerifier));
         Assert.True(provider.RevocationAttempted);
         Assert.Single(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
