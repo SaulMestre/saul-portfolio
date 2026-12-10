@@ -14,10 +14,26 @@ public enum KnowledgePublicationOutcome
     Published
 }
 
+public enum KnowledgeRetractionOutcome
+{
+    NotFound,
+    NotPublished,
+    Retracted
+}
+
 // Internal operator use cases. A future transport must authenticate and authorize
 // the owner before invoking any command or returning review content.
 public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store)
 {
+    public Task<KnowledgeDocumentPage> ListSummariesAsync(
+        KnowledgeDocumentCursor? cursor,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return store.ListSummariesAsync(cursor, limit, cancellationToken);
+    }
+
     public Task<KnowledgeRevisionReview?> ReviewAsync(Guid documentId, Guid revisionId,
         CancellationToken cancellationToken)
     {
@@ -68,7 +84,9 @@ public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store)
         return await store.AppendDraftAsync(replacement, cancellationToken);
     }
 
-    public Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken)
+    public Task<KnowledgeRetractionOutcome> RetractAsync(
+        Guid documentId,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return store.RetractAsync(documentId, cancellationToken);

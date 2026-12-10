@@ -1,10 +1,10 @@
 # Development
 
 This is an application bootstrap, not a production portfolio. Toolchains:
-Node.js 24.22.3 and .NET SDK 10.0.404. The initial public shell uses Spanish
-and English routes and is deliberately noindex. The current server deployment
-mode allows locale redirection; static export remains a future deployment
-decision. No database, paid API or secret is required.
+Node.js 24.22.3 and .NET SDK 11.0.100 (.NET 11). The initial public shell uses
+Spanish and English routes and is deliberately noindex. The current server
+deployment mode allows locale redirection; static export remains a future
+deployment decision. No database, paid API or secret is required.
 
 ## Local commands
 
@@ -41,6 +41,23 @@ dotnet run --project backend/src/Portfolio.Api --no-restore -- --urls http://loc
 GET http://localhost:5080/health reports the health of the running API only.
 
 Set the server-only PORTFOLIO_API_URL to http://localhost:5080 when starting the web app to load the real catalog. Without this setting, the home shows an unavailable state. MCP endpoint: http://localhost:5080/mcp. OpenAPI contract: http://localhost:5080/api/portfolio/openapi.json. Update Projects/openapi.json with any project route or DTO change and run ProjectOpenApiTests; the contract is embedded in the API, not served from an external directory. For the official reference host, allow only its actual local origin using PublicPortfolio__AllowedOrigins__0=http://localhost:8080. Production host names/origins must be explicitly configured and reviewed; do not use a wildcard.
+
+## Administrator document manager
+
+Feature 007's owner-only administration is disabled by default and remains
+local/CI-only. Follow
+[`specs/007-admin-knowledge-manager/quickstart.md`](../specs/007-admin-knowledge-manager/quickstart.md)
+to configure a loopback OAuth app and disposable PostgreSQL test database.
+Keep all OAuth and database credentials outside the repository. Never enable
+the feature on a hosted environment; the separate authentication-assurance
+gate in the [administrator threat model](security/admin-threat-model.md) is
+still required.
+
+`npm run test:e2e` starts a loopback-only synthetic admin API for browser tests.
+It uses a deterministic test cookie and synthetic documents; it does not call
+GitHub, exercise real authentication or validate PostgreSQL. Run the isolated
+database tests separately with
+`bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-restore`.
 
 Feature 005 adds a Release publish smoke test with the official basic-host pinned to ext-apps v2.0.4 commit 7af9a75da720b8a81be0f9aff47b25f75e9530ad. Build its unchanged host and sandbox source using the audited portfolio frontend dependencies and scripts/mcp_reference_host.vite.mts. Do not install the upstream monorepo dependencies. The test-only scripts/serve_mcp_reference_host.py serves fixed HTML and server-list routes on loopback ports 8080 and 8081 with a restrictive sandbox CSP. The script scripts/verify_mcp_reference_host.cjs requires the published API at localhost:5080, basic-host at localhost:8080 and its sandbox on port 8081, installed frontend Chromium and a MCP_REFERENCE_EVIDENCE output directory. It exercises the real embedded view. CI retains screenshots and service logs. This is not a real ChatGPT or Claude test.
 

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { SiteLayout } from "../../components/layout/site-layout";
 import { isLocale } from "../../localization/messages";
 import { PortfolioShell } from "../../features/shell/portfolio-shell";
 import { loadPublicProjects } from "../../features/projects/public-projects";
@@ -10,5 +11,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   if (!isLocale(locale)) notFound();
 
   const projects = await loadPublicProjects(locale, process.env.PORTFOLIO_API_URL);
-  return <PortfolioShell locale={locale} projects={projects} />;
+  return (
+    <SiteLayout locale={locale}>
+      <PortfolioShell locale={locale} projects={projects} />
+    </SiteLayout>
+  );
 }

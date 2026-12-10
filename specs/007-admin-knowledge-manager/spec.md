@@ -127,8 +127,9 @@ force an indexing failure and confirm the previous publication is preserved.
 ### User Story 4 - Owner sees document and revision status (Priority: P2)
 
 The owner sees a paginated list of documents with title, language, active
-published revision (if any), latest revision and its state (draft, approved,
-indexed, published, retracted), and can open any revision.
+published revision (if any), latest revision and its lifecycle state (draft,
+approved, indexed or published), plus the document publication status
+(published, retracted or not published), and can open any revision.
 
 **Why this priority**: Needed for efficient operation once there are several
 documents, but import-review-publish works without it for a single document.
@@ -177,12 +178,15 @@ verify the list, ordering, pagination, empty state and status labels.
   maintained identity solution; it MUST NOT implement custom password storage,
   hashing or cryptography.
 - **FR-002**: The administrator MUST sign in by delegating to the owner's
-  GitHub account ("Sign in with GitHub"); the portfolio stores no passwords.
-  The second factor is the GitHub account's two-factor authentication, which
-  the owner MUST keep enabled. Where the provider reports the account's
-  two-factor status, sign-in MUST be refused when it is disabled; otherwise the
-  plan MUST document this as a reviewed equivalent with its residual risk. No
-  other sign-in path (local password, magic link, fallback) may exist.
+  GitHub account ("Sign in with GitHub"), requesting only the `read:user`
+  permission needed to verify the account's two-factor status. The server MUST
+  verify the stable numeric GitHub user ID against the configured owner and
+  require that `read:user` is the only granted scope and that GitHub explicitly
+  reports `two_factor_authentication: true`; a missing field, missing
+  permission, additional scope or false value MUST deny sign-in. The portfolio
+  stores no passwords or GitHub access tokens and MUST NOT request repository
+  access. No other sign-in path (local password, magic link, fallback) may
+  exist.
 - **FR-003**: Authorization MUST be decided on the server for every
   administration page load and every operation, against a single configured
   owner identity (least privilege). Hiding controls is not access control.
@@ -209,7 +213,9 @@ verify the list, ordering, pagination, empty state and status labels.
 - **FR-009**: The owner MUST be able to import a new document or a new revision
   of an existing one from a UTF-8 Markdown or plain-text file, providing title,
   language (Spanish or English) and an optional source reference, within the
-  limits and validation already defined by feature 006.
+  limits and validation already defined by feature 006. If the owner omits the
+  source reference, the system MUST record a neutral owner-upload provenance
+  value rather than an empty or fabricated external source.
 - **FR-010**: The owner MUST be able to review any revision: metadata, revision
   number, created/approved/indexed timestamps, publication state and content
   rendered as inert, sanitized text.
@@ -299,4 +305,8 @@ verify the list, ordering, pagination, empty state and status labels.
   stays disabled in every hosted environment until a separate, owner-approved
   release step configures the identity provider and database access there.
 - The owner's GitHub account has two-factor authentication enabled.
+- The identity provider's two-factor-status field confirms that 2FA is enabled;
+  it does not assert that every OAuth session freshly challenged the second
+  factor. Hosted activation remains blocked until authentication assurance is
+  reviewed separately.
 - Only synthetic documents are used in tests and fixtures.

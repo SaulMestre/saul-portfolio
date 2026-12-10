@@ -4,7 +4,7 @@ namespace Portfolio.Api.Security;
 
 public static class PublicReadSecurity
 {
-    private const int MaximumBodyBytes = 64 * 1024;
+    public const int MaximumBodyBytes = 64 * 1024;
     private const int ReadsPerPeer = 60;
     private const int GlobalReads = 600;
 

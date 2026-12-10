@@ -1,6 +1,5 @@
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using System.Text;
+using Npgsql;
 using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
 using Portfolio.Infrastructure.Knowledge;
@@ -71,8 +70,9 @@ public sealed class KnowledgePersistenceTests
         Assert.True(await store.PublishAsync(first.DocumentId, second.Id, token));
         Assert.Null(await reader.FetchAsync(firstChunk.Id, token));
         Assert.NotNull(await reader.FetchAsync(secondChunk.Id, token));
-        Assert.True(await store.RetractAsync(first.DocumentId, token));
-        Assert.False(await store.RetractAsync(first.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.Retracted, await store.RetractAsync(first.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.NotPublished, await store.RetractAsync(first.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.NotFound, await store.RetractAsync(Guid.NewGuid(), token));
         Assert.Null(await reader.FetchAsync(secondChunk.Id, token));
 
         await using var forbidden = readerSource.CreateCommand("SELECT content FROM knowledge.revisions");
@@ -134,7 +134,7 @@ public sealed class KnowledgePersistenceTests
             """);
         lexical.Parameters.AddWithValue("id", chunk.Id);
         Assert.Equal(1L, (long)(await lexical.ExecuteScalarAsync(token))!);
-        Assert.True(await store.RetractAsync(request.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.Retracted, await store.RetractAsync(request.DocumentId, token));
         Assert.Equal(0L, (long)(await lexical.ExecuteScalarAsync(token))!);
     }
 
@@ -184,8 +184,8 @@ public sealed class KnowledgePersistenceTests
             await workflow.PublishReviewedAsync(first.DocumentId, replacementId, token));
         Assert.Null(await reader.FetchAsync(firstChunk.Id, token));
         Assert.NotNull(await reader.FetchAsync(replacementChunk.Id, token));
-        Assert.True(await workflow.RetractAsync(first.DocumentId, token));
-        Assert.False(await workflow.RetractAsync(first.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.Retracted, await workflow.RetractAsync(first.DocumentId, token));
+        Assert.Equal(KnowledgeRetractionOutcome.NotPublished, await workflow.RetractAsync(first.DocumentId, token));
         Assert.Null(await reader.FetchAsync(replacementChunk.Id, token));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
@@ -214,8 +214,8 @@ public sealed class KnowledgePersistenceTests
         Assert.True(await store.PublishAsync(first.DocumentId, first.Id, token));
         await store.AppendDraftAsync(second, token);
 
-        await Assert.ThrowsAsync<DbUpdateException>(() =>
-            workflow.PublishReviewedAsync(second.DocumentId, second.Id, token));
+        Assert.Equal(KnowledgePublicationOutcome.IndexingRejected,
+            await workflow.PublishReviewedAsync(second.DocumentId, second.Id, token));
         var review = Assert.IsType<KnowledgeRevisionReview>(
             await workflow.ReviewAsync(second.DocumentId, second.Id, token));
         Assert.NotNull(review.ApprovedAt);
@@ -261,9 +261,8 @@ public sealed class KnowledgePersistenceTests
         Assert.True(await store.StoreIndexAsync(first.Id, [occupied], token));
         await store.AppendDraftAsync(second, token);
         await store.ApproveAsync(second.Id, token);
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => store.StoreIndexAsync(second.Id, [initial, collision], token));
-        var databaseError = Assert.IsType<PostgresException>(error.InnerException);
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, databaseError.SqlState);
+        Assert.False(await store.StoreIndexAsync(second.Id, [initial, collision], token));
+        Assert.NotNull(await store.GetApprovedUnindexedRevisionAsync(second.Id, token));
         Assert.False(await store.PublishAsync(second.DocumentId, second.Id, token));
         Assert.True(await store.StoreIndexAsync(second.Id, [initial, collision with { Id = Guid.NewGuid() }], token));
         Assert.True(await store.PublishAsync(second.DocumentId, second.Id, token));

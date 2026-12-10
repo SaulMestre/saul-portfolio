@@ -31,7 +31,10 @@
 
 ## Notes
 
-- Resolved 2026-12-07 by owner: sign in with GitHub (GitHub 2FA as second
-  factor); local/CI verification only, hosted activation is a separate step.
-- FR-002 names GitHub because it is an owner decision, not an implementation detail.
+- Resolved 2026-12-07 by owner: sign in with GitHub; local/CI verification
+  only, hosted activation is a separate step.
+- FR-002 requires `read:user` and denies sign-in unless GitHub explicitly
+  reports the configured owner's numeric ID and enabled 2FA status.
+- Hosted activation requires a separate review because the account 2FA flag
+  does not prove a fresh second-factor challenge in every OAuth session.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

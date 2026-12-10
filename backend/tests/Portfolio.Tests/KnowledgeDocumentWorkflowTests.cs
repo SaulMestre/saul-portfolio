@@ -115,6 +115,12 @@ public sealed class KnowledgeDocumentWorkflowTests
         public bool Indexed { get; set; }
         public KnowledgeRevision? Appended { get; private set; }
 
+        public Task<KnowledgeDocumentPage> ListSummariesAsync(
+            KnowledgeDocumentCursor? cursor,
+            int limit,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new KnowledgeDocumentPage([], null, null));
+
         public Task<KnowledgeRevisionReview?> GetRevisionForReviewAsync(Guid documentId, Guid revisionId,
             CancellationToken cancellationToken)
         {
@@ -165,7 +171,7 @@ public sealed class KnowledgeDocumentWorkflowTests
             return Task.FromResult(Reject != "publish" && Indexed);
         }
 
-        public Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken) =>
-            Task.FromResult(true);
+        public Task<KnowledgeRetractionOutcome> RetractAsync(Guid documentId, CancellationToken cancellationToken) =>
+            Task.FromResult(KnowledgeRetractionOutcome.Retracted);
     }
 }

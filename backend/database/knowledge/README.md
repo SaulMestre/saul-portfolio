@@ -16,8 +16,9 @@ PostgreSQL 18 (matching the proposed Render target) and pgvector 0.8.7 are the i
 test target. The test image is pinned by its multi-platform manifest digest:
 `pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782`.
 Both upstream projects use the PostgreSQL License. The image tag/digest and
-extension support were reviewed on 2026-12-03. Npgsql 10.0.4, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4,
-EF Core Design 10.0.15 and Pgvector.EntityFrameworkCore 0.3.0 are pinned.
+extension support were reviewed on 2026-12-03. Npgsql 11.0.0,
+Npgsql.EntityFrameworkCore.PostgreSQL 11.0.0, EF Core Design 11.0.0 and
+Pgvector.EntityFrameworkCore 0.3.0 are pinned.
 The SDK-generated locks, EF model and migration were validated in PR #27.
 Deployment requires a separate target-version and security review, including
 the image/base packages and actual hosted extension availability.
@@ -26,10 +27,10 @@ References:
 - https://www.postgresql.org/about/licence/
 - https://github.com/pgvector/pgvector
 - https://hub.docker.com/layers/pgvector/pgvector/0.8.7-pg18/images/sha256-48b9f223ddc9879c5b0d0e07b005ba62f9d3065e2c06c02743b6115e49ef9311
-- https://www.nuget.org/packages/Npgsql/10.0.4
+- https://www.nuget.org/packages/Npgsql/11.0.0
 - https://render.com/docs/postgresql-extensions
 
-From the repository root, with .NET 10 SDK and Docker running, restore locked dependencies:
+From the repository root, with .NET 11 SDK and Docker running, restore locked dependencies:
 
 ```sh
 dotnet restore backend/Portfolio.slnx --locked-mode
@@ -50,7 +51,7 @@ hosts and unexpected database/role names. Cleanup removes the container and volu
 
 EF Core is the sole schema migration mechanism. Migrations live in
 `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations`.
-The local tool manifest pins dotnet-ef 10.0.15. From the repository root:
+The local tool manifest pins dotnet-ef 11.0.0. From the repository root:
 
 ```sh
 dotnet tool restore
@@ -75,7 +76,13 @@ The migrations expect the vector extension in the public schema.
 The runtime public reader must not own the schema/tables, be a superuser,
 or inherit an operator/migration role. Grant only USAGE on knowledge and
 SELECT on knowledge.published_chunks and knowledge.published_embeddings.
-No default PUBLIC grants. Operator permissions and concrete credential
+The public reader must have no USAGE on administration. The separately
+provisioned admin runtime role receives USAGE on administration, CRUD on
+admin_sessions and idempotency_records, and only SELECT/INSERT on audit_events.
+ASP.NET Core Data Protection encrypts ticket payloads before database storage;
+the key ring must remain available to the API for session continuity. The
+migration does not grant privileges to environment-specific roles. No default
+PUBLIC grants. Operator permissions and concrete credential
 provisioning must be reviewed before deployment. Never expose source
 references, original content or private metadata through the public views.
 

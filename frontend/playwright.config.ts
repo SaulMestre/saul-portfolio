@@ -5,9 +5,17 @@ export default defineConfig({
   testIgnore: ["performance.spec.ts", "design-system-dev.spec.ts"],
   use: { baseURL: "http://127.0.0.1:3000" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: "npm run start -- --hostname 127.0.0.1",
-    url: "http://127.0.0.1:3000/es",
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "node e2e/admin-test-api.mjs",
+      url: "http://127.0.0.1:5080/health",
+      reuseExistingServer: false,
+    },
+    {
+      command: "npm run start -- --hostname 127.0.0.1",
+      url: "http://127.0.0.1:3000/es",
+      reuseExistingServer: false,
+      env: { PORTFOLIO_API_URL: "http://127.0.0.1:5080" },
+    },
+  ],
 });
