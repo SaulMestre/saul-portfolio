@@ -40,7 +40,8 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
                 SELECT event.operation, event.outcome
                 FROM administration.audit_events event
                 WHERE event.document_id = d.id
-                  AND event.operation IN ('knowledge.publish', 'knowledge.retract')
+                  AND ((event.operation = 'knowledge.publish' AND event.outcome = 'published')
+                    OR (event.operation = 'knowledge.retract' AND event.outcome = 'retracted'))
                 ORDER BY event.occurred_at DESC, event.event_id DESC
                 LIMIT 1
             ) lifecycle ON TRUE
@@ -92,6 +93,7 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             {
                 Value = cursor.DocumentId
             });
+            query += "\n";
             query += cursor.Direction == KnowledgeDocumentCursorDirection.Before
                 ? """
                   WHERE (created_at, document_id) > (@cursor_created_at, @cursor_document_id)
