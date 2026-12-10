@@ -135,6 +135,10 @@ for (const copy of locales) {
     await expect(page).toHaveURL(new RegExp(`/${copy.locale}/admin/login\\?error=expired`));
     await expect(page.getByRole("heading", { name: copy.loginHeading })).toBeVisible();
     await expect(page.getByText(copy.expiredSession)).toBeVisible();
+    await expect(page.getByRole("link", { name: /github/i })).toHaveAttribute(
+      "href",
+      `http://127.0.0.1:5080/api/admin/auth/github?locale=${copy.locale}`,
+    );
     await expect(page.getByText("Synthetic owner handbook")).toHaveCount(0);
     await expectPrivatePage(page, response);
   });
