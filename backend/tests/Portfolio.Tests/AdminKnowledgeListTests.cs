@@ -47,6 +47,16 @@ public sealed class AdminKnowledgeListTests
             Guid.NewGuid(),
             retracted.DocumentId,
             retracted.Id), token);
+        // A failed attempt to publish must not erase the confirmed retraction.
+        await auditStore.AppendAsync(new AdminAuditEvent(
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow.AddSeconds(1),
+            123456,
+            "knowledge.publish",
+            "publication_rejected",
+            Guid.NewGuid(),
+            retracted.DocumentId,
+            retracted.Id), token);
 
         var publishedWithDraft = Revision("Sensitive synthetic replacement body.");
         await store.AppendDraftAsync(publishedWithDraft, token);
