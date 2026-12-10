@@ -1,6 +1,6 @@
 # Feature 007 Verification Record
 
-**Recorded**: 2026-12-10  
+**Recorded**: 2026-12-10
 **Scope**: Current local worktree; administration remains local/CI-only.
 
 ## Frontend
@@ -56,3 +56,38 @@ record. **Failed** with 30 test failures: the feature-workflow check failed
 and managed-file hash checks reported mismatches. No managed Spec Kit
 integration files were changed for this feature. The manifest/integration
 baseline needs separate investigation; managed files were not rewritten.
+
+## Follow-up verification (Linux)
+
+The follow-up review found that the successful OAuth callback redirected to
+the API origin rather than the configured frontend, and that the expired or
+denied sign-in state prevented retrying. Both are corrected; the callback
+regression covers both supported locales, and the frontend regressions cover
+retry after denial/expiry and the explicitly unavailable state.
+
+| Command | Result |
+|---|---|
+| `npm ci` | Passed with locked dependencies. |
+| `npm run format:check` | Passed before and after the fixes; no unrelated formatting changes were needed. |
+| `npm run lint` | Passed. |
+| `npm run typecheck` | Passed. |
+| `npm run test:coverage` | Passed: 208 tests; statements 94.06%, branches 90.21%, functions 97.39%, lines 97.18%. |
+| `npm run build` | Passed. |
+| `npm run test:e2e` | Passed: 41 Chromium tests with the synthetic API. |
+| `npm run build:mcp` | Passed. |
+| `python scripts/verify_spec_kit.py` | Passed: both workflow and managed-file checks, without changing the integration baseline. |
+
+The .NET SDK 11.0.100 was installed, but local locked restore was blocked by the
+execution environment's security review. Docker is not installed. Backend
+compilation, the new OAuth callback regression, PostgreSQL integration and
+backend coverage must be verified by the existing isolated CI workflow.
+The earlier Windows backend results are historical, not verification of the
+follow-up commit. No live OAuth credentials or hosted database were used.
+
+### Outstanding design limitation
+
+The administration migration enforces append-only audit events, while the
+plan specifies bounded 90-day audit retention. No retention operation exists;
+blindly deleting audit events would also lose the source for retraction status.
+A reviewed retention mechanism and durable publication-history decision are
+needed before hosted activation. No audit privileges or data were weakened.
