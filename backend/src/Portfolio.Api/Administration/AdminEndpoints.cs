@@ -35,7 +35,7 @@ public static class AdminEndpoints
 
                 var properties = new AuthenticationProperties
                 {
-                    RedirectUri = $"/{locale}/admin"
+                    RedirectUri = $"{options.FrontendOrigin}/{locale}/admin"
                 };
                 properties.Items[AdminAuthentication.LocaleProperty] = locale;
                 return Results.Challenge(properties, [AdminAuthentication.GitHubScheme]);
