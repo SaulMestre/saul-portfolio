@@ -25,6 +25,28 @@ describe("Admin login", () => {
     expect(screen.queryByRole("link", { name: /inicio|home/i })).toBeNull();
   });
 
+  it.each(["denied", "expired"])("offers GitHub sign-in again after %s", (error) => {
+    const authStartUrl = "http://127.0.0.1:5080/api/admin/auth/github?locale=en";
+    render(<AdminLogin locale="en" authStartUrl={authStartUrl} error={error} />);
+
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Continue with GitHub" }).getAttribute("href")).toBe(
+      authStartUrl,
+    );
+  });
+
+  it("does not offer sign-in when administration is unavailable", () => {
+    render(
+      <AdminLogin
+        locale="en"
+        authStartUrl="http://127.0.0.1:5080/api/admin/auth/github?locale=en"
+        error="unavailable"
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: /github/i })).toBeNull();
+  });
+
   it.each([
     ["es", "unavailable", "El acceso de administración no está disponible."],
     ["en", "unavailable", "Administration is not available."],
