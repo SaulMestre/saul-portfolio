@@ -1,7 +1,7 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 2
+    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 4
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
@@ -12,6 +12,18 @@ BEGIN
     IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
         RAISE EXCEPTION 'Published revision was not preserved during reapplication';
     END IF;
+
+    IF (SELECT count(*) FROM knowledge.documents WHERE has_ever_been_published) <> 2
+       OR (SELECT has_ever_been_published FROM knowledge.documents
+           WHERE id = '00000000-0000-0000-0000-000000000002') THEN
+        RAISE EXCEPTION 'Publication history backfill was inaccurate';
+    END IF;
+    BEGIN
+        UPDATE knowledge.documents SET has_ever_been_published = false
+        WHERE id = '00000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'Active document lost publication history';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
 
     -- Drafts and approved-but-not-indexed revisions are both valid states.
     IF NOT EXISTS (
@@ -46,7 +58,7 @@ BEGIN
     EXCEPTION WHEN foreign_key_violation THEN NULL;
     END;
     BEGIN
-        UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000001'
+        UPDATE knowledge.documents SET published_revision_id = '10000000-0000-0000-0000-000000000001', has_ever_been_published = true
         WHERE id = '00000000-0000-0000-0000-000000000002';
         RAISE EXCEPTION 'Cross-document publication unexpectedly succeeded';
     EXCEPTION WHEN foreign_key_violation THEN NULL;
@@ -168,4 +180,63 @@ BEGIN
     END IF;
 END $$;
 RESET ROLE;
+-- Exact boundary and bounded maintenance under the non-owner runtime role.
+CREATE ROLE knowledge_test_retention NOLOGIN;
+GRANT USAGE ON SCHEMA administration TO knowledge_test_retention;
+GRANT SELECT, INSERT ON administration.audit_events TO knowledge_test_retention;
+GRANT EXECUTE ON FUNCTION administration.prune_audit_events() TO knowledge_test_retention;
+DO $$
+BEGIN
+    IF has_function_privilege('knowledge_test_reader', 'administration.prune_audit_events()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'Public reader can prune audit data';
+    END IF;
+END $$;
+BEGIN;
+INSERT INTO administration.audit_events (event_id, occurred_at, operation, outcome)
+SELECT gen_random_uuid(), transaction_timestamp() - interval '100 days', 'fixture', 'old'
+FROM generate_series(1, 501);
+INSERT INTO administration.audit_events (event_id, occurred_at, operation, outcome)
+VALUES (gen_random_uuid(), transaction_timestamp() - interval '2160 hours', 'fixture', 'boundary'),
+       (gen_random_uuid(), transaction_timestamp(), 'fixture', 'recent');
+SET LOCAL ROLE knowledge_test_retention;
+DO $$
+BEGIN
+    BEGIN
+        DELETE FROM administration.audit_events;
+        RAISE EXCEPTION 'Runtime direct DELETE unexpectedly succeeded';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        UPDATE administration.audit_events SET outcome = 'changed';
+        RAISE EXCEPTION 'Runtime direct UPDATE unexpectedly succeeded';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    IF administration.prune_audit_events() <> 500 THEN
+        RAISE EXCEPTION 'Retention did not remove the first batch';
+    END IF;
+    IF (SELECT count(*) FROM administration.audit_events) <> 5 THEN
+        RAISE EXCEPTION 'Retention did not enforce its batch limit';
+    END IF;
+    IF administration.prune_audit_events() <> 3 THEN
+        RAISE EXCEPTION 'Retention did not remove the remaining old records';
+    END IF;
+    IF administration.prune_audit_events() <> 0 THEN
+        RAISE EXCEPTION 'Retention removed ineligible records';
+    END IF;
+    IF (SELECT count(*) FROM administration.audit_events) <> 2
+       OR NOT EXISTS (SELECT 1 FROM administration.audit_events WHERE outcome = 'boundary')
+       OR NOT EXISTS (SELECT 1 FROM administration.audit_events WHERE outcome = 'recent') THEN
+        RAISE EXCEPTION 'Retention did not preserve the exact cutoff and recent records';
+    END IF;
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+    IF NOT (SELECT has_ever_been_published FROM knowledge.documents
+        WHERE id = '00000000-0000-0000-0000-000000000003')
+       OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN
+        RAISE EXCEPTION 'Retention changed withdrawal state or public visibility';
+    END IF;
+END $$;
+COMMIT;
 SELECT 'Knowledge persistence integration checks passed' AS result;

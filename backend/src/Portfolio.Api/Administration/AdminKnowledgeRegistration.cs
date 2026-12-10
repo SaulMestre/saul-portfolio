@@ -9,7 +9,8 @@ public static class AdminKnowledgeRegistration
 {
     public static IServiceCollection AddAdminKnowledgeServices(
         this IServiceCollection services,
-        AdminAvailability availability)
+        AdminAvailability availability,
+        bool auditRetentionEnabled = false)
     {
         if (!availability.IsAvailable)
         {
@@ -20,6 +21,12 @@ public static class AdminKnowledgeRegistration
         services.AddSingleton<IAdminIdempotencyStore, PostgresAdminIdempotencyStore>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AdminCommandCoordinator>();
+        if (auditRetentionEnabled)
+        {
+            services.AddSingleton<IAdminAuditRetentionStore, PostgresAdminAuditRetentionStore>();
+            services.AddSingleton<AdminAuditRetention>();
+            services.AddHostedService<AdminAuditRetentionWorker>();
+        }
         return services;
     }
 }

@@ -160,3 +160,36 @@ Configure `RENDER_PREVIEW_DEPLOY_HOOK` only for the existing portfolio preview
 service. Do not paste credentials into chat or logs. First run with deploy
 unchecked, verify migration history and grants, then run with deploy checked.
 No hosted migration has been executed by this change.
+
+
+## Publication history and audit retention (008)
+
+The publication-history migration adds a durable flag, backfilled exclusively
+from active pointers and successful publication/retraction audit events. A
+withdrawn document with no surviving evidence cannot be identified retrospectively;
+indexing alone is not evidence of publication. Publish sets the flag and
+pointer together; retraction clears only the pointer. Neither the published
+views nor public-reader privileges change.
+
+The second migration introduces `administration.prune_audit_events()`, a
+migration-owner SECURITY DEFINER function with a fixed search path and no
+arguments. It deletes at most 500 rows strictly older than 90 elapsed days.
+Runtime operators retain only SELECT/INSERT on the audit table. After reviewing
+ownership, explicitly grant EXECUTE on this function to the dedicated admin
+runtime role (never the public reader). Keep admin disabled through migration
+and deployment: old code cannot publish a new document with the new constraint.
+
+Set `Admin__AuditRetentionEnabled=true` only after migration, grants and
+operational review. With complete enabled admin configuration, the existing
+API runs cleanup after startup and then hourly, at most ten batches each run.
+No automatic startup migration, no separate hosted service. Monitor sanitized
+removed-count, batch-limit and failure messages. Missed runs or a backlog may
+delay expiration; the next scheduled run retries. An unresolved idempotency
+claim older than retained evidence remains fail-closed and needs manual
+reconciliation; never replay a potentially committed mutation automatically.
+
+Before activation verify backup/recovery. Rollback removes the function but
+cannot restore deleted audit rows; rolling back the history column also loses
+durable historical state. Do not downgrade after cleanup without an explicit
+recovery plan. No hosted migration, grant, configuration or cleanup has been
+performed by this implementation.
