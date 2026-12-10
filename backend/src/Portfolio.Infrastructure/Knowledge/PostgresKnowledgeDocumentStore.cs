@@ -18,8 +18,7 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
                    active.id AS active_revision_id, active.revision_number AS active_revision_number,
                    latest.id AS latest_revision_id, latest.revision_number AS latest_revision_number,
                    latest.latest_revision_state, latest.approved_at, latest.indexed_at,
-                   lifecycle.operation AS latest_lifecycle_operation,
-                   lifecycle.outcome AS latest_lifecycle_outcome
+                   d.has_ever_been_published
             FROM knowledge.documents d
             JOIN LATERAL (
                 SELECT r.id, r.revision_number, r.title, r.locale, r.approved_at, r.indexed_at,
@@ -36,15 +35,6 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             ) latest ON TRUE
             LEFT JOIN knowledge.revisions active
                 ON active.id = d.published_revision_id AND active.document_id = d.id
-            LEFT JOIN LATERAL (
-                SELECT event.operation, event.outcome
-                FROM administration.audit_events event
-                WHERE event.document_id = d.id
-                  AND ((event.operation = 'knowledge.publish' AND event.outcome = 'published')
-                    OR (event.operation = 'knowledge.retract' AND event.outcome = 'retracted'))
-                ORDER BY event.occurred_at DESC, event.event_id DESC
-                LIMIT 1
-            ) lifecycle ON TRUE
         )
         SELECT document_id AS "DocumentId", title AS "Title", locale AS "Locale",
                active_revision_id AS "ActiveRevisionId",
@@ -54,8 +44,7 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
                latest_revision_state AS "LatestRevisionState",
                CASE
                    WHEN active_revision_id IS NOT NULL THEN 'Published'
-                   WHEN latest_lifecycle_operation = 'knowledge.retract'
-                        AND latest_lifecycle_outcome = 'retracted' THEN 'Retracted'
+                   WHEN has_ever_been_published THEN 'Retracted'
                    ELSE 'NotPublished'
                END AS "PublicationStatus",
                created_at AS "CreatedAt", approved_at AS "ApprovedAt", indexed_at AS "IndexedAt"
@@ -303,7 +292,9 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         return await context.Documents.Where(d => d.Id == documentId &&
                 context.Revisions.Any(r => r.Id == revisionId && r.DocumentId == d.Id &&
                     r.PublicationReady == true && context.Chunks.Any(c => c.RevisionId == r.Id)))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.PublishedRevisionId, (Guid?)revisionId),
+            .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(d => d.PublishedRevisionId, (Guid?)revisionId)
+                    .SetProperty(d => d.HasEverBeenPublished, true),
                 cancellationToken) == 1;
     }
 

@@ -18,7 +18,7 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207164747_Administration";
+    public override string LastMigrationId => "20261210161402_AuditRetention";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -303,6 +303,12 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("created_at")
                     .HasDefaultValueSql("now()");
 
+                b.Property<bool>("HasEverBeenPublished")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasColumnName("has_ever_been_published")
+                    .HasDefaultValue(false);
+
                 b.Property<bool?>("PublicationReady")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("boolean")
@@ -316,7 +322,10 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("documents_pkey");
 
-                b.ToTable("documents", "knowledge");
+                b.ToTable("documents", "knowledge", t =>
+                    {
+                        t.HasCheckConstraint("documents_publication_history_check", "published_revision_id IS NULL OR has_ever_been_published");
+                    });
             });
 
         modelBuilder.Entity("Portfolio.Infrastructure.Knowledge.Persistence.EmbeddingGenerationRow", b =>

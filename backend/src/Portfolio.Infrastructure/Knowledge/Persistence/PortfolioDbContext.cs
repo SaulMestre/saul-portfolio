@@ -26,11 +26,13 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         model.HasPostgresExtension("public", "vector");
 
         var documents = model.Entity<DocumentRow>();
-        documents.ToTable("documents");
+        documents.ToTable("documents", t => t.HasCheckConstraint(
+            "documents_publication_history_check", "published_revision_id IS NULL OR has_ever_been_published"));
         documents.HasKey(x => x.Id).HasName("documents_pkey");
         documents.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         documents.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         documents.Property(x => x.PublishedRevisionId).HasColumnName("published_revision_id");
+        documents.Property(x => x.HasEverBeenPublished).HasColumnName("has_ever_been_published").HasDefaultValue(false);
         documents.Property(x => x.PublicationReady).HasColumnName("publication_ready")
             .HasComputedColumnSql("CASE WHEN published_revision_id IS NOT NULL THEN true ELSE NULL END", stored: true);
 
@@ -253,6 +255,7 @@ public sealed class DocumentRow
     public Guid Id { get; set; }
     public DateTime CreatedAt { get; set; }
     public Guid? PublishedRevisionId { get; set; }
+    public bool HasEverBeenPublished { get; set; }
     public bool? PublicationReady { get; private set; }
 }
 
