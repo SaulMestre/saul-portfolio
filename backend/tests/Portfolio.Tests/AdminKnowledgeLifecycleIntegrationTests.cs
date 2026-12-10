@@ -27,7 +27,7 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
     {
         await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
         await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
-        await using var app = await StartTestApp(operatorSource.ConnectionString);
+        await using var app = await StartTestApp(GetTestConnectionString("KNOWLEDGE_TEST_OPERATOR"));
         using var client = CreateClient(app);
         var owner = await SignInAsync(client);
         var store = new PostgresKnowledgeDocumentStore(operatorSource);
@@ -98,7 +98,7 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
     {
         await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
         await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
-        await using var app = await StartTestApp(operatorSource.ConnectionString);
+        await using var app = await StartTestApp(GetTestConnectionString("KNOWLEDGE_TEST_OPERATOR"));
         using var client = CreateClient(app);
         var owner = await SignInAsync(client);
         var store = new PostgresKnowledgeDocumentStore(operatorSource);
@@ -138,7 +138,7 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
     {
         await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
         await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
-        await using var app = await StartTestApp(operatorSource.ConnectionString);
+        await using var app = await StartTestApp(GetTestConnectionString("KNOWLEDGE_TEST_OPERATOR"));
         using var client = CreateClient(app);
         var owner = await SignInAsync(client);
         var store = new PostgresKnowledgeDocumentStore(operatorSource);
@@ -179,7 +179,10 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
         Assert.Equal(1, await CountAuditEventsAsync(operatorSource, publishKey));
     }
 
-    private static NpgsqlDataSource OpenTestSource(string variable)
+    private static NpgsqlDataSource OpenTestSource(string variable) =>
+        NpgsqlDataSource.Create(GetTestConnectionString(variable));
+
+    private static string GetTestConnectionString(string variable)
     {
         var value = Environment.GetEnvironmentVariable(variable)
             ?? throw new InvalidOperationException("Run the isolated knowledge database test script.");
@@ -190,7 +193,7 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
             throw new InvalidOperationException("Lifecycle tests require the disposable local database.");
         }
 
-        return NpgsqlDataSource.Create(value);
+        return value;
     }
 
     private static async Task<WebApplication> StartTestApp(string connectionString)
