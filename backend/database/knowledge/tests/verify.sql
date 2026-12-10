@@ -1,7 +1,7 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 1
+    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 2
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
@@ -91,6 +91,16 @@ END $$;
 CREATE ROLE knowledge_test_reader NOLOGIN;
 GRANT USAGE ON SCHEMA knowledge TO knowledge_test_reader;
 GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings TO knowledge_test_reader;
+-- Administrative records are isolated from the published knowledge reader.
+DO $$
+BEGIN
+    IF has_schema_privilege('knowledge_test_reader', 'administration', 'USAGE')
+       OR has_table_privilege('knowledge_test_reader', 'administration.admin_sessions', 'SELECT')
+       OR has_table_privilege('knowledge_test_reader', 'administration.idempotency_records', 'SELECT')
+       OR has_table_privilege('knowledge_test_reader', 'administration.audit_events', 'SELECT') THEN
+        RAISE EXCEPTION 'Public reader can access administration records';
+    END IF;
+END $$;
 SET ROLE knowledge_test_reader;
 DO $$
 BEGIN

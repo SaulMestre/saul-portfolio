@@ -30,12 +30,14 @@ public sealed class KnowledgeEfModelTests
     public void CommittedMigrationMatchesModelAndPreservesPublicationSecurity()
     {
         using var context = new PortfolioDbContextFactory().CreateDbContext([]);
-        var migration = Assert.Single(context.Database.GetMigrations());
-        Assert.EndsWith("_InitialKnowledge", migration, StringComparison.Ordinal);
+        var migrations = context.Database.GetMigrations().ToArray();
+        Assert.Equal(2, migrations.Length);
+        Assert.EndsWith("_InitialKnowledge", migrations[0], StringComparison.Ordinal);
+        Assert.EndsWith("_Administration", migrations[1], StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migrator = context.GetService<IMigrator>();
-        var up = migrator.GenerateScript(Migration.InitialDatabase, migration,
+        var up = migrator.GenerateScript(Migration.InitialDatabase, migrations[^1],
             MigrationsSqlGenerationOptions.Idempotent);
         Assert.Contains("__EFMigrationsHistory", up, StringComparison.Ordinal);
         Assert.Contains("active_revision", up, StringComparison.Ordinal);
@@ -48,14 +50,21 @@ public sealed class KnowledgeEfModelTests
             StringComparison.Ordinal);
         Assert.Contains("chunks_lexical_document_idx", up, StringComparison.Ordinal);
         Assert.Contains("vector_dims", up, StringComparison.Ordinal);
+        Assert.Contains("CREATE SCHEMA administration", up, StringComparison.Ordinal);
+        Assert.Contains("REVOKE ALL ON SCHEMA administration FROM PUBLIC", up, StringComparison.Ordinal);
+        Assert.Contains("audit_events_append_only", up, StringComparison.Ordinal);
 
-        var down = migrator.GenerateScript(migration, Migration.InitialDatabase);
-        var dropViews = down.IndexOf("DROP VIEW knowledge.published_embeddings", StringComparison.Ordinal);
-        var dropConstraint = down.IndexOf("DROP CONSTRAINT active_revision", StringComparison.Ordinal);
-        var dropTables = down.IndexOf("DROP TABLE", StringComparison.OrdinalIgnoreCase);
+        var adminDown = migrator.GenerateScript(migrations[^1], Migration.InitialDatabase);
+        Assert.Contains("DROP TABLE administration.audit_events", adminDown, StringComparison.Ordinal);
+        Assert.Contains("DROP SCHEMA administration", adminDown, StringComparison.Ordinal);
+
+        var knowledgeDown = migrator.GenerateScript(migrations[0], Migration.InitialDatabase);
+        var dropViews = knowledgeDown.IndexOf("DROP VIEW knowledge.published_embeddings", StringComparison.Ordinal);
+        var dropConstraint = knowledgeDown.IndexOf("DROP CONSTRAINT active_revision", StringComparison.Ordinal);
+        var dropTables = knowledgeDown.IndexOf("DROP TABLE", StringComparison.OrdinalIgnoreCase);
         Assert.True(dropViews >= 0 && dropConstraint > dropViews && dropTables > dropConstraint,
             "Rollback must remove the dependent views and circular foreign key before dropping tables.");
-        Assert.DoesNotContain("DROP EXTENSION", down, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DROP EXTENSION", knowledgeDown, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

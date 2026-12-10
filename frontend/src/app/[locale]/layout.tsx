@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { SiteLayout } from "../../components/layout/site-layout";
 import { ThemeBootstrap } from "../../components/theme/theme-bootstrap";
 import { isLocale, locales, messages } from "../../localization/messages";
 import "../globals.css";
@@ -35,9 +34,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
       <head>
         <ThemeBootstrap />
       </head>
-      <body>
-        <SiteLayout locale={locale}>{children}</SiteLayout>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

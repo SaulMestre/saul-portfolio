@@ -4,6 +4,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Pgvector;
 using Pgvector.EntityFrameworkCore;
+using Portfolio.Infrastructure.Administration.Persistence;
 
 namespace Portfolio.Infrastructure.Knowledge.Persistence;
 
@@ -15,6 +16,9 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
     public DbSet<ChunkRow> Chunks => Set<ChunkRow>();
     public DbSet<EmbeddingGenerationRow> EmbeddingGenerations => Set<EmbeddingGenerationRow>();
     public DbSet<EmbeddingRow> Embeddings => Set<EmbeddingRow>();
+    public DbSet<AdministratorSessionRow> AdministratorSessions => Set<AdministratorSessionRow>();
+    public DbSet<IdempotencyRecordRow> IdempotencyRecords => Set<IdempotencyRecordRow>();
+    public DbSet<AuditEventRow> AuditEvents => Set<AuditEventRow>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -120,6 +124,83 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
             .HasForeignKey(x => new { x.GenerationId, x.Dimensions })
             .HasPrincipalKey(x => new { x.Id, x.Dimensions })
             .OnDelete(DeleteBehavior.NoAction).HasConstraintName("embeddings_generation_id_dimensions_fkey");
+
+        var sessions = model.Entity<AdministratorSessionRow>();
+        sessions.ToTable("admin_sessions", "administration", t =>
+        {
+            t.HasCheckConstraint("admin_sessions_key_hash_check", "session_key_hash ~ '^[0-9a-f]{64}$'");
+            t.HasCheckConstraint("admin_sessions_ticket_check", "octet_length(protected_ticket) > 0");
+            t.HasCheckConstraint("admin_sessions_activity_check", "last_activity_at >= issued_at");
+            t.HasCheckConstraint("admin_sessions_idle_expiry_check",
+                "idle_expires_at > last_activity_at AND idle_expires_at <= last_activity_at + interval '30 minutes'");
+            t.HasCheckConstraint("admin_sessions_absolute_expiry_check",
+                "absolute_expires_at > issued_at AND absolute_expires_at <= issued_at + interval '8 hours'");
+            t.HasCheckConstraint("admin_sessions_expiry_order_check", "idle_expires_at <= absolute_expires_at");
+        });
+        sessions.HasKey(x => x.SessionKeyHash).HasName("admin_sessions_pkey");
+        sessions.Property(x => x.SessionKeyHash).HasColumnName("session_key_hash").HasMaxLength(64).IsRequired();
+        sessions.Property(x => x.ProtectedTicket).HasColumnName("protected_ticket").IsRequired();
+        sessions.Property(x => x.IssuedAt).HasColumnName("issued_at").HasColumnType("timestamp with time zone");
+        sessions.Property(x => x.LastActivityAt).HasColumnName("last_activity_at").HasColumnType("timestamp with time zone");
+        sessions.Property(x => x.IdleExpiresAt).HasColumnName("idle_expires_at").HasColumnType("timestamp with time zone");
+        sessions.Property(x => x.AbsoluteExpiresAt).HasColumnName("absolute_expires_at").HasColumnType("timestamp with time zone");
+        sessions.HasIndex(x => x.IdleExpiresAt).HasDatabaseName("admin_sessions_idle_expires_at_idx");
+        sessions.HasIndex(x => x.AbsoluteExpiresAt).HasDatabaseName("admin_sessions_absolute_expires_at_idx");
+
+        var idempotency = model.Entity<IdempotencyRecordRow>();
+        idempotency.ToTable("idempotency_records", "administration", t =>
+        {
+            t.HasCheckConstraint("idempotency_owner_check", "owner_github_id > 0");
+            t.HasCheckConstraint("idempotency_request_key_check", "request_key <> '00000000-0000-0000-0000-000000000000'");
+            t.HasCheckConstraint("idempotency_operation_check", "operation ~ '^[a-z][a-z0-9._-]{0,119}$'");
+            t.HasCheckConstraint("idempotency_fingerprint_check", "request_fingerprint ~ '^[0-9a-f]{64}$'");
+            t.HasCheckConstraint("idempotency_state_check", "state IN ('in_progress', 'completed', 'failed')");
+            t.HasCheckConstraint("idempotency_result_check",
+                "(state = 'in_progress' AND result_code IS NULL AND result_document_id IS NULL AND result_revision_id IS NULL) " +
+                "OR (state IN ('completed', 'failed') AND result_code IS NOT NULL " +
+                "AND result_code ~ '^[a-z][a-z0-9._-]{0,79}$')");
+            t.HasCheckConstraint("idempotency_time_order_check",
+                "created_at < expires_at AND created_at <= updated_at " +
+                "AND expires_at <= created_at + interval '24 hours'");
+        });
+        idempotency.HasKey(x => x.RecordId).HasName("idempotency_records_pkey");
+        idempotency.Property(x => x.RecordId).HasColumnName("record_id").ValueGeneratedNever();
+        idempotency.Property(x => x.OwnerGitHubId).HasColumnName("owner_github_id");
+        idempotency.Property(x => x.RequestKey).HasColumnName("request_key");
+        idempotency.Property(x => x.Operation).HasColumnName("operation").HasMaxLength(120).IsRequired();
+        idempotency.Property(x => x.TargetDocumentId).HasColumnName("target_document_id");
+        idempotency.Property(x => x.TargetRevisionId).HasColumnName("target_revision_id");
+        idempotency.Property(x => x.RequestFingerprint).HasColumnName("request_fingerprint").HasMaxLength(64).IsRequired();
+        idempotency.Property(x => x.State).HasColumnName("state").HasMaxLength(20).IsRequired();
+        idempotency.Property(x => x.ResultCode).HasColumnName("result_code").HasMaxLength(80);
+        idempotency.Property(x => x.ResultDocumentId).HasColumnName("result_document_id");
+        idempotency.Property(x => x.ResultRevisionId).HasColumnName("result_revision_id");
+        idempotency.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone");
+        idempotency.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
+        idempotency.Property(x => x.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp with time zone");
+        idempotency.HasIndex(x => new { x.OwnerGitHubId, x.RequestKey }).IsUnique()
+            .HasDatabaseName("idempotency_records_owner_github_id_request_key_key");
+        idempotency.HasIndex(x => x.ExpiresAt).HasDatabaseName("idempotency_records_expires_at_idx");
+
+        var audit = model.Entity<AuditEventRow>();
+        audit.ToTable("audit_events", "administration", t =>
+        {
+            t.HasCheckConstraint("audit_events_actor_check", "actor_github_id IS NULL OR actor_github_id > 0");
+            t.HasCheckConstraint("audit_events_operation_check", "operation ~ '^[a-z][a-z0-9._-]{0,119}$'");
+            t.HasCheckConstraint("audit_events_outcome_check", "outcome ~ '^[a-z][a-z0-9._-]{0,79}$'");
+        });
+        audit.HasKey(x => x.EventId).HasName("audit_events_pkey");
+        audit.Property(x => x.EventId).HasColumnName("event_id").ValueGeneratedNever();
+        audit.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone");
+        audit.Property(x => x.ActorGitHubId).HasColumnName("actor_github_id");
+        audit.Property(x => x.Operation).HasColumnName("operation").HasMaxLength(120).IsRequired();
+        audit.Property(x => x.Outcome).HasColumnName("outcome").HasMaxLength(80).IsRequired();
+        audit.Property(x => x.RequestId).HasColumnName("request_id");
+        audit.Property(x => x.DocumentId).HasColumnName("document_id");
+        audit.Property(x => x.RevisionId).HasColumnName("revision_id");
+        audit.HasIndex(x => x.OccurredAt).HasDatabaseName("audit_events_occurred_at_idx");
+        audit.HasIndex(x => new { x.DocumentId, x.OccurredAt })
+            .HasDatabaseName("audit_events_document_id_occurred_at_idx");
     }
 }
 

@@ -64,8 +64,15 @@ Parameterized SQL is retained for PostgreSQL row locks, conflict-safe document
 creation and restricted published-view reads. The dedicated Render database was
 checked by the owner; its knowledge schema was empty and vector 0.8.7 available.
 The owner verified the initial hosted preview migration and the controlled
-release workflow. API database registration remains disabled; no provider or
-admin endpoints are active.
+release workflow. Public knowledge retrieval and provider registration remain
+disabled. Feature 007 conditionally
+registers PostgreSQL-backed administration and knowledge stores plus GitHub
+OAuth only when complete loopback configuration is explicitly enabled. It
+provides sign-in, session inspection, logout, idempotent document import and
+revision review through the existing Application workflow, protected
+publication/reindex/retraction operations and a bounded paginated document
+list. Startup never applies migrations, and hosted activation remains blocked
+by the separate authentication-assurance review.
 
 ## AI-native interoperability
 
@@ -111,9 +118,16 @@ available until reviewed derived projections replace it with verified parity.
 B1 adds bounded UTF-8 Markdown/text import, deterministic
 chunking and a native lexical index. B2 coordinates review, explicit publication
 with indexing, staged reindexing and retraction in Application. No public
-retrieval or operator transport is enabled. No embedding model has been provisioned. Use the official MCP SDK directly;
+retrieval or document-management transport is enabled. Feature 007 provides
+local/CI administrator authentication, protected document import/review and
+protected publish/reindex/retract operations; no embedding model has been
+provisioned.
+Use the official MCP SDK directly;
 no custom package until real reuse justifies extraction. See
 [feature 006](../specs/006-knowledge-base/plan.md).
+
+Feature 007's administrator trust boundaries, mitigations and hosted release
+gate are documented in the [administrator threat model](security/admin-threat-model.md).
 
 ## Product capabilities (future)
 
@@ -121,7 +135,9 @@ no custom package until real reuse justifies extraction. See
 - Timeline: ordered milestones, grouped events and presentation-only animation.
 - Conversational engine: authoritative session state, scope and outcome policy,
   approved knowledge, structured public events and replaceable AI adapter.
-- Administration: protected content publication and knowledge management.
+- Administration: feature 007's local/CI-only owner authentication, private
+  shell, import/review, document lifecycle operations and bounded paginated
+  listing are implemented.
 
 These are feature boundaries, not claims of existing code. The engine does
 not obtain unrestricted access to other repositories or databases.

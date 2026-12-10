@@ -1,3 +1,4 @@
+using Portfolio.Api.Administration;
 using Portfolio.Api.Mcp;
 using Portfolio.Api.Projects;
 using Portfolio.Api.Security;
@@ -5,9 +6,16 @@ using Portfolio.Application.Projects;
 using Portfolio.Infrastructure.Projects;
 
 var builder = WebApplication.CreateBuilder(args);
+var adminOptions = AdminOptions.Bind(builder.Configuration);
+var adminAvailability = adminOptions.GetAvailability();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.AddPublicReadSecurity();
+builder.Services.AddSingleton(adminOptions);
+builder.Services.AddSingleton(adminAvailability);
+builder.AddAdminRequestSecurity(adminOptions);
+builder.AddAdminAuthentication(adminOptions, adminAvailability);
+builder.Services.AddAdminKnowledgeServices(adminAvailability);
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
 builder.Services.AddMcpServer()
@@ -19,11 +27,24 @@ builder.Services.AddMcpServer()
     .WithResources<PortfolioMcpResources>();
 
 var app = builder.Build();
+if (adminAvailability.ReasonCode == AdminOptions.IncompleteConfigurationReasonCode)
+{
+    app.Logger.LogWarning(
+        "Administration is unavailable because its configuration is incomplete. Reason: {ReasonCode}",
+        adminAvailability.ReasonCode);
+}
+
 app.UseExceptionHandler();
 app.UseRouting();
+app.UseCallbackOriginValidation(adminOptions, adminAvailability);
+app.UseAuthentication();
+app.UseAdminCookieAuthentication(adminAvailability);
 app.UsePublicReadSecurity();
+app.UseAdminRequestSecurity(adminOptions, adminAvailability);
+app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapProjectEndpoints();
+app.MapAdminEndpoints(adminOptions);
 app.MapMcp("/mcp");
 app.Run();
 

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using NpgsqlTypes;
 using Pgvector.EntityFrameworkCore;
 using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
@@ -9,10 +10,135 @@ namespace Portfolio.Infrastructure.Knowledge;
 
 public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) : IKnowledgeDocumentStore
 {
+    private const int MaximumSummaryPageSize = 50;
+
+    private const string SummaryQuery = """
+        WITH document_summaries AS (
+            SELECT d.id AS document_id, d.created_at, latest.title, latest.locale,
+                   active.id AS active_revision_id, active.revision_number AS active_revision_number,
+                   latest.id AS latest_revision_id, latest.revision_number AS latest_revision_number,
+                   latest.latest_revision_state, latest.approved_at, latest.indexed_at,
+                   lifecycle.operation AS latest_lifecycle_operation,
+                   lifecycle.outcome AS latest_lifecycle_outcome
+            FROM knowledge.documents d
+            JOIN LATERAL (
+                SELECT r.id, r.revision_number, r.title, r.locale, r.approved_at, r.indexed_at,
+                       CASE
+                           WHEN d.published_revision_id = r.id THEN 'Published'
+                           WHEN r.indexed_at IS NOT NULL THEN 'Indexed'
+                           WHEN r.approved_at IS NOT NULL THEN 'Approved'
+                           ELSE 'Draft'
+                       END AS latest_revision_state
+                FROM knowledge.revisions r
+                WHERE r.document_id = d.id
+                ORDER BY r.revision_number DESC
+                LIMIT 1
+            ) latest ON TRUE
+            LEFT JOIN knowledge.revisions active
+                ON active.id = d.published_revision_id AND active.document_id = d.id
+            LEFT JOIN LATERAL (
+                SELECT event.operation, event.outcome
+                FROM administration.audit_events event
+                WHERE event.document_id = d.id
+                  AND ((event.operation = 'knowledge.publish' AND event.outcome = 'published')
+                    OR (event.operation = 'knowledge.retract' AND event.outcome = 'retracted'))
+                ORDER BY event.occurred_at DESC, event.event_id DESC
+                LIMIT 1
+            ) lifecycle ON TRUE
+        )
+        SELECT document_id AS "DocumentId", title AS "Title", locale AS "Locale",
+               active_revision_id AS "ActiveRevisionId",
+               active_revision_number AS "ActiveRevisionNumber",
+               latest_revision_id AS "LatestRevisionId",
+               latest_revision_number AS "LatestRevisionNumber",
+               latest_revision_state AS "LatestRevisionState",
+               CASE
+                   WHEN active_revision_id IS NOT NULL THEN 'Published'
+                   WHEN latest_lifecycle_operation = 'knowledge.retract'
+                        AND latest_lifecycle_outcome = 'retracted' THEN 'Retracted'
+                   ELSE 'NotPublished'
+               END AS "PublicationStatus",
+               created_at AS "CreatedAt", approved_at AS "ApprovedAt", indexed_at AS "IndexedAt"
+        FROM document_summaries
+        """;
+
     private PortfolioDbContext CreateContext() => new(
         new DbContextOptionsBuilder<PortfolioDbContext>()
             .UseNpgsql(dataSource, options => options.UseVector())
             .Options);
+
+    public async Task<KnowledgeDocumentPage> ListSummariesAsync(
+        KnowledgeDocumentCursor? cursor,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (limit is < 1 or > MaximumSummaryPageSize)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit));
+        }
+
+        var parameters = new List<object>
+        {
+            new NpgsqlParameter("page_limit", NpgsqlDbType.Integer) { Value = limit + 1 }
+        };
+        var query = SummaryQuery;
+        if (cursor is not null)
+        {
+            parameters.Add(new NpgsqlParameter("cursor_created_at", NpgsqlDbType.TimestampTz)
+            {
+                Value = cursor.CreatedAt
+            });
+            parameters.Add(new NpgsqlParameter("cursor_document_id", NpgsqlDbType.Uuid)
+            {
+                Value = cursor.DocumentId
+            });
+            query += "\n";
+            query += cursor.Direction == KnowledgeDocumentCursorDirection.Before
+                ? """
+                  WHERE (created_at, document_id) > (@cursor_created_at, @cursor_document_id)
+                  ORDER BY created_at ASC, document_id ASC
+                  """
+                : """
+                  WHERE (created_at, document_id) < (@cursor_created_at, @cursor_document_id)
+                  ORDER BY created_at DESC, document_id DESC
+                  """;
+        }
+        else
+        {
+            query += " ORDER BY created_at DESC, document_id DESC";
+        }
+
+        query += " LIMIT @page_limit";
+        await using var context = CreateContext();
+        var rows = await context.Database
+            .SqlQueryRaw<KnowledgeDocumentSummaryRow>(query, parameters.ToArray())
+            .ToListAsync(cancellationToken);
+        var hasMore = rows.Count > limit;
+        rows = rows.Take(limit).ToList();
+
+        if (cursor?.Direction == KnowledgeDocumentCursorDirection.Before)
+        {
+            rows.Reverse();
+            var items = rows.Select(MapSummary).ToArray();
+            return new KnowledgeDocumentPage(
+                items,
+                items.Length == 0 ? null : CreateCursor(items[^1], KnowledgeDocumentCursorDirection.After),
+                hasMore && items.Length > 0
+                    ? CreateCursor(items[0], KnowledgeDocumentCursorDirection.Before)
+                    : null);
+        }
+
+        var forwardItems = rows.Select(MapSummary).ToArray();
+        return new KnowledgeDocumentPage(
+            forwardItems,
+            hasMore && forwardItems.Length > 0
+                ? CreateCursor(forwardItems[^1], KnowledgeDocumentCursorDirection.After)
+                : null,
+            cursor is not null && forwardItems.Length > 0
+                ? CreateCursor(forwardItems[0], KnowledgeDocumentCursorDirection.Before)
+                : null);
+    }
 
     public async Task<KnowledgeRevisionReview?> GetRevisionForReviewAsync(Guid documentId, Guid revisionId,
         CancellationToken cancellationToken)
@@ -20,9 +146,9 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         cancellationToken.ThrowIfCancellationRequested();
         await using var context = CreateContext();
         var result = await (from revision in context.Revisions.AsNoTracking()
-            join document in context.Documents.AsNoTracking() on revision.DocumentId equals document.Id
-            where revision.DocumentId == documentId && revision.Id == revisionId
-            select new { Row = revision, IsPublished = document.PublishedRevisionId == revision.Id })
+                            join document in context.Documents.AsNoTracking() on revision.DocumentId equals document.Id
+                            where revision.DocumentId == documentId && revision.Id == revisionId
+                            select new { Row = revision, IsPublished = document.PublishedRevisionId == revision.Id })
             .SingleOrDefaultAsync(cancellationToken);
         return result is null ? null : new KnowledgeRevisionReview(
             ReadVerifiedRevision(result.Row), result.Row.RevisionNumber, result.Row.CreatedAt,
@@ -36,7 +162,7 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         // PostgreSQL-specific upsert and lock serialize numbering even for new documents.
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO knowledge.documents (id) VALUES ({revision.DocumentId})
             ON CONFLICT (id) DO NOTHING
             """, cancellationToken);
@@ -140,12 +266,34 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             EndOffset = chunk.EndOffset,
             Passage = chunk.Passage
         }));
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return false;
+        }
+
         await context.Revisions.Where(r => r.Id == revisionId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.IndexedAt, r => (DateTime?)DateTime.UtcNow),
                 cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException exception)
+    {
+        for (var current = exception.InnerException; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<bool> PublishAsync(Guid documentId, Guid revisionId, CancellationToken cancellationToken)
@@ -159,13 +307,87 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
                 cancellationToken) == 1;
     }
 
-    public async Task<bool> RetractAsync(Guid documentId, CancellationToken cancellationToken)
+    public async Task<KnowledgeRetractionOutcome> RetractAsync(
+        Guid documentId,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var context = CreateContext();
-        return await context.Documents
-            .Where(d => d.Id == documentId && d.PublishedRevisionId != null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.PublishedRevisionId, (Guid?)null),
-                cancellationToken) == 1;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await context.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM knowledge.documents WHERE id = {documentId} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (locked.Count == 0)
+        {
+            return KnowledgeRetractionOutcome.NotFound;
+        }
+
+        var document = await context.Documents.SingleAsync(
+            row => row.Id == documentId,
+            cancellationToken);
+        if (document.PublishedRevisionId is null)
+        {
+            return KnowledgeRetractionOutcome.NotPublished;
+        }
+
+        await context.Documents.Where(row => row.Id == documentId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(row => row.PublishedRevisionId, (Guid?)null),
+                cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return KnowledgeRetractionOutcome.Retracted;
+    }
+
+    private static KnowledgeDocumentCursor CreateCursor(
+        KnowledgeDocumentSummary summary,
+        KnowledgeDocumentCursorDirection direction) =>
+        new(summary.CreatedAt, summary.DocumentId, direction);
+
+    private static KnowledgeDocumentSummary MapSummary(KnowledgeDocumentSummaryRow row) =>
+        new(
+            row.DocumentId,
+            row.Title,
+            row.Locale,
+            row.ActiveRevisionId,
+            row.ActiveRevisionNumber,
+            row.LatestRevisionId,
+            row.LatestRevisionNumber,
+            row.LatestRevisionState switch
+            {
+                "Draft" => KnowledgeLatestRevisionState.Draft,
+                "Approved" => KnowledgeLatestRevisionState.Approved,
+                "Indexed" => KnowledgeLatestRevisionState.Indexed,
+                "Published" => KnowledgeLatestRevisionState.Published,
+                _ => throw new InvalidOperationException("Unknown knowledge revision state.")
+            },
+            row.PublicationStatus switch
+            {
+                "NotPublished" => KnowledgePublicationStatus.NotPublished,
+                "Published" => KnowledgePublicationStatus.Published,
+                "Retracted" => KnowledgePublicationStatus.Retracted,
+                _ => throw new InvalidOperationException("Unknown knowledge publication status.")
+            },
+            row.CreatedAt,
+            row.ApprovedAt,
+            row.IndexedAt);
+
+    private sealed class KnowledgeDocumentSummaryRow
+    {
+        public KnowledgeDocumentSummaryRow()
+        {
+        }
+
+        public Guid DocumentId { get; set; }
+        public string Title { get; set; } = "";
+        public string Locale { get; set; } = "";
+        public Guid? ActiveRevisionId { get; set; }
+        public int? ActiveRevisionNumber { get; set; }
+        public Guid LatestRevisionId { get; set; }
+        public int LatestRevisionNumber { get; set; }
+        public string LatestRevisionState { get; set; } = "";
+        public string PublicationStatus { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        public DateTime? IndexedAt { get; set; }
     }
 }

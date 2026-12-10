@@ -23,6 +23,101 @@ type Messages = {
   footer: string;
   themeLabel: string;
   themeOptions: Record<"system" | "light" | "dark", string>;
+  adminLoginHeading: string;
+  adminLoginDescription: string;
+  adminSignIn: string;
+  adminUnavailable: string;
+  adminLoginDenied: string;
+  adminSessionExpired: string;
+  adminWorkspaceHeading: string;
+  adminSignedInAs: string;
+  adminLogout: string;
+  adminLoggingOut: string;
+  adminLogoutFailed: string;
+  adminSessionChecking: string;
+  adminSessionUnavailable: string;
+  adminRetry: string;
+  adminContentHeading: string;
+  adminDocumentsHeading: string;
+  adminDocumentsLoading: string;
+  adminDocumentsEmpty: string;
+  adminDocumentsEmptyPage: string;
+  adminDocumentsUnavailable: string;
+  adminDocumentsFailed: string;
+  adminDocumentsUnauthorized: string;
+  adminDocumentsRateLimited: string;
+  adminDocumentsPagination: string;
+  adminDocumentsPrevious: string;
+  adminDocumentsNext: string;
+  adminDocumentLocale: string;
+  adminLatestRevision: string;
+  adminActiveRevision: string;
+  adminNoActiveRevision: string;
+  adminPublicationStatus: string;
+  adminRevisionStateDraft: string;
+  adminRevisionStateApproved: string;
+  adminRevisionStateIndexed: string;
+  adminRevisionStatePublished: string;
+  adminPublicationNotPublished: string;
+  adminPublicationPublished: string;
+  adminPublicationRetracted: string;
+  adminUploadHeading: string;
+  adminDocumentTitle: string;
+  adminSourceReference: string;
+  adminDocumentFile: string;
+  adminImportDocument: string;
+  adminImportingDocument: string;
+  adminInvalidTitle: string;
+  adminInvalidLocale: string;
+  adminSourceTooLong: string;
+  adminFileRequired: string;
+  adminInvalidFileType: string;
+  adminFileTooLarge: string;
+  adminInvalidEncoding: string;
+  adminInvalidDocument: string;
+  adminIdempotencyConflict: string;
+  adminImportUnavailable: string;
+  adminImportFailed: string;
+  adminReviewHeading: string;
+  adminDocumentContent: string;
+  adminRevisionCreated: string;
+  adminRevisionNumber: string;
+  adminRevisionApproved: string;
+  adminRevisionIndexed: string;
+  adminRevisionNotApproved: string;
+  adminRevisionNotIndexed: string;
+  adminRevisionPublished: string;
+  adminRevisionNotPublished: string;
+  adminRevisionNotFound: string;
+  adminReviewUnavailable: string;
+  adminReviewFailed: string;
+  adminLifecycleActions: string;
+  adminPublishRevision: string;
+  adminPublishingRevision: string;
+  adminReindexRevision: string;
+  adminReindexingRevision: string;
+  adminRetractDocument: string;
+  adminRetractingDocument: string;
+  adminConfirmPublish: string;
+  adminConfirmRetraction: string;
+  adminPublishConfirmationText: string;
+  adminRetractConfirmationText: string;
+  adminCancel: string;
+  adminConfirmPublishAction: string;
+  adminConfirmRetractionAction: string;
+  adminPublishedResult: string;
+  adminReindexStaged: string;
+  adminReviewStagedDraft: string;
+  adminRetractedResult: string;
+  adminApprovalRejected: string;
+  adminIndexingRejected: string;
+  adminPublicationRejected: string;
+  adminOperationConflict: string;
+  adminReindexNeedsApproval: string;
+  adminDocumentNotFound: string;
+  adminOperationInProgress: string;
+  adminLifecycleUnavailable: string;
+  adminLifecycleFailed: string;
 };
 
 export const messages = {
@@ -43,6 +138,105 @@ export const messages = {
     footer: "Portfolio en desarrollo",
     themeLabel: "Tema",
     themeOptions: { system: "Sistema", light: "Claro", dark: "Oscuro" },
+    adminLoginHeading: "Acceso de administración",
+    adminLoginDescription: "Inicia sesión con la cuenta autorizada del propietario.",
+    adminSignIn: "Continuar con GitHub",
+    adminUnavailable: "El acceso de administración no está disponible.",
+    adminLoginDenied: "No se pudo verificar el acceso del administrador.",
+    adminSessionExpired: "La sesión ha caducado. Inicia sesión de nuevo.",
+    adminWorkspaceHeading: "Administración privada",
+    adminSignedInAs: "Sesión iniciada como",
+    adminLogout: "Cerrar sesión",
+    adminLoggingOut: "Cerrando sesión…",
+    adminLogoutFailed: "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+    adminSessionChecking: "Verificando la sesión…",
+    adminSessionUnavailable: "El servicio de administración no está disponible.",
+    adminRetry: "Reintentar",
+    adminContentHeading: "Gestión documental",
+    adminDocumentsHeading: "Documentos",
+    adminDocumentsLoading: "Cargando documentos…",
+    adminDocumentsEmpty: "Todavía no hay documentos.",
+    adminDocumentsEmptyPage: "No hay documentos en esta página.",
+    adminDocumentsUnavailable: "La lista documental no está disponible.",
+    adminDocumentsFailed: "No se pudo cargar la lista documental.",
+    adminDocumentsUnauthorized: "Tu sesión ya no tiene acceso a esta lista.",
+    adminDocumentsRateLimited: "Demasiadas solicitudes. Espera un momento antes de reintentar.",
+    adminDocumentsPagination: "Paginación de documentos",
+    adminDocumentsPrevious: "Anterior",
+    adminDocumentsNext: "Siguiente",
+    adminDocumentLocale: "Idioma",
+    adminLatestRevision: "Última revisión",
+    adminActiveRevision: "Revisión publicada",
+    adminNoActiveRevision: "Ninguna",
+    adminPublicationStatus: "Estado de publicación",
+    adminRevisionStateDraft: "Borrador",
+    adminRevisionStateApproved: "Aprobada",
+    adminRevisionStateIndexed: "Indexada",
+    adminRevisionStatePublished: "Publicada",
+    adminPublicationNotPublished: "No publicada",
+    adminPublicationPublished: "Publicada",
+    adminPublicationRetracted: "Retirada",
+    adminUploadHeading: "Importar documento",
+    adminDocumentTitle: "Título",
+    adminSourceReference: "Referencia de origen (opcional)",
+    adminDocumentFile: "Archivo Markdown o de texto",
+    adminImportDocument: "Importar documento",
+    adminImportingDocument: "Importando documento…",
+    adminInvalidTitle: "Escribe un título de hasta 200 caracteres.",
+    adminInvalidLocale: "Selecciona un idioma válido.",
+    adminSourceTooLong: "La referencia de origen no puede superar los 2000 caracteres.",
+    adminFileRequired: "Selecciona un archivo para importar.",
+    adminInvalidFileType: "Elige un archivo Markdown o de texto sin formato.",
+    adminFileTooLarge: "El archivo no puede superar los 256 KiB.",
+    adminInvalidEncoding: "El archivo debe tener una codificación UTF-8 válida.",
+    adminInvalidDocument: "Revisa los datos y el contenido del documento.",
+    adminIdempotencyConflict:
+      "La solicitud cambió. Vuelve a enviarla para crear una nueva revisión.",
+    adminImportUnavailable: "El servicio documental no está disponible. Inténtalo más tarde.",
+    adminImportFailed: "No se pudo importar el documento. Inténtalo de nuevo.",
+    adminReviewHeading: "Revisión del documento",
+    adminDocumentContent: "Contenido del documento",
+    adminRevisionCreated: "Creada",
+    adminRevisionNumber: "Número de revisión",
+    adminRevisionApproved: "Aprobada",
+    adminRevisionIndexed: "Indexada",
+    adminRevisionNotApproved: "Pendiente de aprobación",
+    adminRevisionNotIndexed: "Pendiente de indexación",
+    adminRevisionPublished: "Publicada",
+    adminRevisionNotPublished: "No publicada",
+    adminRevisionNotFound: "No se encontró esta revisión.",
+    adminReviewUnavailable: "El servicio documental no está disponible.",
+    adminReviewFailed: "No se pudo cargar la revisión.",
+    adminLifecycleActions: "Acciones del ciclo de vida",
+    adminPublishRevision: "Publicar revisión",
+    adminPublishingRevision: "Publicando revisión…",
+    adminReindexRevision: "Preparar nueva revisión",
+    adminReindexingRevision: "Preparando revisión…",
+    adminRetractDocument: "Retirar documento",
+    adminRetractingDocument: "Retirando documento…",
+    adminConfirmPublish: "Confirmar publicación",
+    adminConfirmRetraction: "Confirmar retirada",
+    adminPublishConfirmationText:
+      "La revisión se aprobará, indexará y publicará para las lecturas públicas.",
+    adminRetractConfirmationText:
+      "El documento dejará de estar disponible en las lecturas públicas. Su historial se conservará.",
+    adminCancel: "Cancelar",
+    adminConfirmPublishAction: "Confirmar publicación",
+    adminConfirmRetractionAction: "Confirmar retirada",
+    adminPublishedResult: "Revisión publicada.",
+    adminReindexStaged:
+      "La nueva revisión está lista como borrador. La revisión publicada actual seguirá activa hasta que publiques el borrador.",
+    adminReviewStagedDraft: "Revisar borrador preparado",
+    adminRetractedResult: "Documento retirado.",
+    adminApprovalRejected: "No se pudo aprobar la revisión.",
+    adminIndexingRejected: "No se pudo indexar la revisión.",
+    adminPublicationRejected: "No se pudo publicar la revisión.",
+    adminOperationConflict: "El documento ha cambiado. Actualiza la página e inténtalo de nuevo.",
+    adminReindexNeedsApproval: "Aprueba la revisión antes de preparar otra.",
+    adminDocumentNotFound: "No se encontró el documento.",
+    adminOperationInProgress: "La operación sigue en curso. Espera antes de volver a intentarlo.",
+    adminLifecycleUnavailable: "El servicio documental no está disponible.",
+    adminLifecycleFailed: "No se pudo completar la operación.",
   },
   en: {
     heading: "Portfolio in development",
@@ -61,5 +255,103 @@ export const messages = {
     footer: "Portfolio in development",
     themeLabel: "Theme",
     themeOptions: { system: "System", light: "Light", dark: "Dark" },
+    adminLoginHeading: "Administrator sign-in",
+    adminLoginDescription: "Sign in with the owner's authorized account.",
+    adminSignIn: "Continue with GitHub",
+    adminUnavailable: "Administration is not available.",
+    adminLoginDenied: "Administrator access could not be verified.",
+    adminSessionExpired: "Your session has expired. Sign in again.",
+    adminWorkspaceHeading: "Private administration",
+    adminSignedInAs: "Signed in as",
+    adminLogout: "Sign out",
+    adminLoggingOut: "Signing out…",
+    adminLogoutFailed: "Could not sign out. Please try again.",
+    adminSessionChecking: "Checking your session…",
+    adminSessionUnavailable: "The administration service is not available.",
+    adminRetry: "Try again",
+    adminContentHeading: "Document management",
+    adminDocumentsHeading: "Documents",
+    adminDocumentsLoading: "Loading documents…",
+    adminDocumentsEmpty: "There are no documents yet.",
+    adminDocumentsEmptyPage: "There are no documents on this page.",
+    adminDocumentsUnavailable: "The document list is unavailable.",
+    adminDocumentsFailed: "The document list could not be loaded.",
+    adminDocumentsUnauthorized: "Your session no longer has access to this list.",
+    adminDocumentsRateLimited: "Too many requests. Wait a moment before trying again.",
+    adminDocumentsPagination: "Document pagination",
+    adminDocumentsPrevious: "Previous",
+    adminDocumentsNext: "Next",
+    adminDocumentLocale: "Language",
+    adminLatestRevision: "Latest revision",
+    adminActiveRevision: "Published revision",
+    adminNoActiveRevision: "None",
+    adminPublicationStatus: "Publication status",
+    adminRevisionStateDraft: "Draft",
+    adminRevisionStateApproved: "Approved",
+    adminRevisionStateIndexed: "Indexed",
+    adminRevisionStatePublished: "Published",
+    adminPublicationNotPublished: "Not published",
+    adminPublicationPublished: "Published",
+    adminPublicationRetracted: "Retracted",
+    adminUploadHeading: "Import document",
+    adminDocumentTitle: "Title",
+    adminSourceReference: "Source reference (optional)",
+    adminDocumentFile: "Markdown or text file",
+    adminImportDocument: "Import document",
+    adminImportingDocument: "Importing document…",
+    adminInvalidTitle: "Enter a title of no more than 200 characters.",
+    adminInvalidLocale: "Choose a supported language.",
+    adminSourceTooLong: "The source reference cannot exceed 2000 characters.",
+    adminFileRequired: "Choose a file to import.",
+    adminInvalidFileType: "Choose a Markdown or plain-text file.",
+    adminFileTooLarge: "The file cannot exceed 256 KiB.",
+    adminInvalidEncoding: "The file must use valid UTF-8 encoding.",
+    adminInvalidDocument: "Review the document details and content.",
+    adminIdempotencyConflict: "The request changed. Submit again to create a new revision.",
+    adminImportUnavailable: "The document service is unavailable. Try again later.",
+    adminImportFailed: "The document could not be imported. Please try again.",
+    adminReviewHeading: "Document review",
+    adminDocumentContent: "Document content",
+    adminRevisionCreated: "Created",
+    adminRevisionNumber: "Revision number",
+    adminRevisionApproved: "Approved",
+    adminRevisionIndexed: "Indexed",
+    adminRevisionNotApproved: "Not approved",
+    adminRevisionNotIndexed: "Not indexed",
+    adminRevisionPublished: "Published",
+    adminRevisionNotPublished: "Not published",
+    adminRevisionNotFound: "This revision was not found.",
+    adminReviewUnavailable: "The document service is unavailable.",
+    adminReviewFailed: "The revision could not be loaded.",
+    adminLifecycleActions: "Document lifecycle actions",
+    adminPublishRevision: "Publish revision",
+    adminPublishingRevision: "Publishing revision…",
+    adminReindexRevision: "Stage reindex",
+    adminReindexingRevision: "Staging reindex…",
+    adminRetractDocument: "Retract document",
+    adminRetractingDocument: "Retracting document…",
+    adminConfirmPublish: "Confirm publication",
+    adminConfirmRetraction: "Confirm retraction",
+    adminPublishConfirmationText:
+      "This revision will be approved, indexed and published for public reads.",
+    adminRetractConfirmationText:
+      "This document will no longer appear in public reads. Its revision history will remain.",
+    adminCancel: "Cancel",
+    adminConfirmPublishAction: "Confirm publish",
+    adminConfirmRetractionAction: "Confirm retraction",
+    adminPublishedResult: "Revision published.",
+    adminReindexStaged:
+      "A new draft is ready. The current published revision remains active until you publish the draft.",
+    adminReviewStagedDraft: "Review staged draft",
+    adminRetractedResult: "Document retracted.",
+    adminApprovalRejected: "The revision could not be approved.",
+    adminIndexingRejected: "The revision could not be indexed.",
+    adminPublicationRejected: "The revision could not be published.",
+    adminOperationConflict: "The document changed. Refresh and try again.",
+    adminReindexNeedsApproval: "Approve the revision before staging another one.",
+    adminDocumentNotFound: "This document was not found.",
+    adminOperationInProgress: "The operation is still in progress. Wait before retrying.",
+    adminLifecycleUnavailable: "The document service is unavailable.",
+    adminLifecycleFailed: "The operation could not be completed.",
   },
 } satisfies Record<Locale, Messages>;

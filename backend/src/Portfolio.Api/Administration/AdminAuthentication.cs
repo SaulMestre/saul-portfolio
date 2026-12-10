@@ -1,0 +1,370 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OAuth;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+using Npgsql;
+using Portfolio.Application.Administration;
+using Portfolio.Infrastructure.Administration;
+
+namespace Portfolio.Api.Administration;
+
+public static class AdminAuthentication
+{
+    public const string CookieScheme = "PortfolioAdminCookie";
+    public const string GitHubScheme = "PortfolioAdminGitHub";
+    public const string OwnerPolicy = "PortfolioAdminOwner";
+    public const string LocaleProperty = "portfolio_admin_locale";
+
+    private const string CallbackPath = "/signin-github";
+    private const string LocaleCookieName = "portfolio.admin.oauth.locale";
+    private const string RequiredScope = "read:user";
+
+    public static void AddAdminAuthentication(
+        this WebApplicationBuilder builder,
+        AdminOptions adminOptions,
+        AdminAvailability availability)
+    {
+        builder.Services.AddAuthentication();
+        builder.Services.AddAuthorization();
+        if (!availability.IsAvailable)
+        {
+            return;
+        }
+
+        var ownerId = long.Parse(
+            adminOptions.GitHub.OwnerUserId!,
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        builder.Services.AddDataProtection();
+        builder.Services.AddSingleton<IAdminTicketProtector, AdminTicketProtector>();
+        builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(adminOptions.DatabaseConnection!));
+        builder.Services.AddSingleton<IAdminTicketStore, PostgresAdminTicketStore>();
+        builder.Services.AddSingleton<AdminTicketStoreAdapter>();
+        builder.Services.AddSingleton<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore>(
+            services => services.GetRequiredService<AdminTicketStoreAdapter>());
+        builder.Services.AddSingleton<IAdminAuditStore, PostgresAdminAuditStore>();
+        builder.Services.AddAuthorization(options =>
+            options.AddPolicy(OwnerPolicy, policy =>
+                policy.AddAuthenticationSchemes(CookieScheme)
+                    .RequireAuthenticatedUser()
+                    .RequireClaim(ClaimTypes.NameIdentifier, ownerId.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture))));
+        builder.Services
+            .AddAuthentication(options =>
+            {
+                options.DefaultSignInScheme = CookieScheme;
+                options.DefaultChallengeScheme = GitHubScheme;
+            })
+            .AddCookie(CookieScheme, options =>
+            {
+                options.Cookie.Name = "portfolio.admin.session";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.IsEssential = true;
+                options.Cookie.Path = "/";
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+                options.SlidingExpiration = true;
+                options.Events.OnRedirectToLogin = context =>
+                {
+                    return AuditDeniedAccessAsync(
+                        context.HttpContext,
+                        "authentication_required",
+                        StatusCodes.Status401Unauthorized);
+                };
+                options.Events.OnRedirectToAccessDenied = context =>
+                    AuditDeniedAccessAsync(
+                        context.HttpContext,
+                        "owner_only",
+                        StatusCodes.Status403Forbidden);
+            })
+            .AddOAuth(GitHubScheme, options => ConfigureGitHubOAuth(options, adminOptions));
+        builder.Services.AddOptions<CookieAuthenticationOptions>(CookieScheme)
+            .Configure<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore>(
+                (options, ticketStore) => options.SessionStore = ticketStore);
+    }
+
+    public static bool HasExpectedBackendOrigin(HttpRequest request, AdminOptions adminOptions)
+    {
+        var callback = new Uri(adminOptions.GitHub.CallbackUrl!, UriKind.Absolute);
+        var requestOrigin = $"{request.Scheme}://{request.Host}";
+        return string.Equals(
+            requestOrigin,
+            callback.GetLeftPart(UriPartial.Authority),
+            StringComparison.Ordinal);
+    }
+
+    private static Task AuditDeniedAccessAsync(HttpContext context, string outcome, int statusCode)
+    {
+        var actorClaim = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        long? actorId = long.TryParse(actorClaim, out var parsedActorId) ? parsedActorId : null;
+        var auditStore = context.RequestServices.GetRequiredService<IAdminAuditStore>();
+        return AuditAndSetStatusAsync(auditStore, context, actorId, outcome, statusCode);
+    }
+
+    private static async Task AuditAndSetStatusAsync(
+        IAdminAuditStore auditStore,
+        HttpContext context,
+        long? actorId,
+        string outcome,
+        int statusCode)
+    {
+        await auditStore.AppendAsync(new AdminAuditEvent(
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow,
+            actorId,
+            "access_denied",
+            outcome,
+            null,
+            null,
+            null), context.RequestAborted);
+        context.Response.StatusCode = statusCode;
+    }
+
+    public static void UseCallbackOriginValidation(
+        this WebApplication app,
+        AdminOptions adminOptions,
+        AdminAvailability availability)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (!context.Request.Path.Equals(CallbackPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await next(context);
+                return;
+            }
+
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+            if (!availability.IsAvailable)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    type = "about:blank",
+                    title = AdminOptions.DisabledReasonCode,
+                    status = StatusCodes.Status503ServiceUnavailable,
+                    code = availability.ReasonCode ?? AdminOptions.IncompleteConfigurationReasonCode
+                }, cancellationToken: context.RequestAborted);
+                return;
+            }
+
+            var callback = new Uri(adminOptions.GitHub.CallbackUrl!, UriKind.Absolute);
+            var requestOrigin = $"{context.Request.Scheme}://{context.Request.Host}";
+            var callbackOrigin = callback.GetLeftPart(UriPartial.Authority);
+            if (!string.Equals(requestOrigin, callbackOrigin, StringComparison.Ordinal) ||
+                !string.Equals(context.Request.Path.Value, callback.AbsolutePath, StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            await next(context);
+        });
+    }
+
+    public static void UseAdminCookieAuthentication(
+        this WebApplication app,
+        AdminAvailability availability)
+    {
+        if (!availability.IsAvailable)
+        {
+            return;
+        }
+
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api/admin"))
+            {
+                try
+                {
+                    var result = await context.AuthenticateAsync(CookieScheme);
+                    if (result.Succeeded && result.Principal is not null)
+                    {
+                        context.User = result.Principal;
+                    }
+                }
+                catch (NpgsqlException)
+                {
+                    await WritePersistenceUnavailableAsync(context);
+                    return;
+                }
+                catch (TimeoutException)
+                {
+                    await WritePersistenceUnavailableAsync(context);
+                    return;
+                }
+            }
+
+            await next(context);
+        });
+    }
+
+    private static async Task WritePersistenceUnavailableAsync(HttpContext context)
+    {
+        context.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("Portfolio.Api.Administration")
+            .LogWarning("Administration is unavailable because its session store cannot be reached.");
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        context.Response.ContentType = "application/problem+json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            type = "about:blank",
+            title = "admin_unavailable",
+            status = StatusCodes.Status503ServiceUnavailable,
+            code = "admin_unavailable"
+        }, cancellationToken: context.RequestAborted);
+    }
+
+    private static void ConfigureGitHubOAuth(OAuthOptions options, AdminOptions adminOptions)
+    {
+        options.ClientId = adminOptions.GitHub.ClientId!;
+        options.ClientSecret = adminOptions.GitHub.ClientSecret!;
+        options.CallbackPath = CallbackPath;
+        options.AuthorizationEndpoint = "https://github.com/login/oauth/authorize";
+        options.TokenEndpoint = "https://github.com/login/oauth/access_token";
+        options.UserInformationEndpoint = "https://api.github.com/user";
+        options.SignInScheme = CookieScheme;
+        options.SaveTokens = false;
+        options.UsePkce = true;
+        options.Scope.Clear();
+        options.Scope.Add(RequiredScope);
+        options.CorrelationCookie.SameSite = SameSiteMode.Lax;
+        options.CorrelationCookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Events.OnRedirectToAuthorizationEndpoint = context =>
+        {
+            if (context.Properties.Items.TryGetValue(LocaleProperty, out var locale) &&
+                (locale == "es" || locale == "en"))
+            {
+                var callback = new Uri(adminOptions.GitHub.CallbackUrl!, UriKind.Absolute);
+                context.Response.Cookies.Append(LocaleCookieName, locale, new CookieOptions
+                {
+                    HttpOnly = true,
+                    SameSite = SameSiteMode.Lax,
+                    Secure = callback.Scheme == Uri.UriSchemeHttps,
+                    Path = CallbackPath,
+                    IsEssential = true
+                });
+            }
+
+            var redirectUri = QueryHelpers.AddQueryString(context.RedirectUri, "allow_signup", "false");
+            context.Response.Redirect(redirectUri);
+            return Task.CompletedTask;
+        };
+        options.Events.OnCreatingTicket = context =>
+            ValidateAndRevokeProviderTokenAsync(context, adminOptions);
+        options.Events.OnTicketReceived = context => AuditSignInAsync(context);
+        options.Events.OnRemoteFailure = context => HandleRemoteFailureAsync(context, adminOptions);
+    }
+
+    private static async Task ValidateAndRevokeProviderTokenAsync(
+        OAuthCreatingTicketContext context,
+        AdminOptions adminOptions)
+    {
+        var accessToken = context.AccessToken;
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new AuthenticationFailureException("GitHub did not issue an access token.");
+        }
+
+        var result = await new GitHubIdentityClient().VerifyAndRevokeAsync(
+            context.Backchannel,
+            accessToken,
+            GetGrantedScope(context.TokenResponse.Response),
+            adminOptions,
+            context.HttpContext.RequestAborted);
+        if (!result.IsValid || result.Identity is null)
+        {
+            throw new AuthenticationFailureException(
+                $"GitHub sign-in rejected: {result.ErrorCode ?? "profile_rejected"}.");
+        }
+
+        var identity = context.Identity
+            ?? throw new AuthenticationFailureException("The administrator identity is invalid.");
+        identity.AddClaim(new Claim(
+            ClaimTypes.NameIdentifier,
+            result.Identity.UserId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        identity.AddClaim(new Claim(ClaimTypes.Name, result.Identity.Login));
+        context.Properties.IssuedUtc = DateTimeOffset.UtcNow;
+        context.Properties.ExpiresUtc = context.Properties.IssuedUtc.Value.AddMinutes(30);
+        context.Properties.IsPersistent = false;
+    }
+
+    private static string? GetGrantedScope(JsonDocument? tokenResponse)
+    {
+        if (tokenResponse is null ||
+            tokenResponse.RootElement.ValueKind != JsonValueKind.Object ||
+            !tokenResponse.RootElement.TryGetProperty("scope", out var scopeElement) ||
+            scopeElement.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        return scopeElement.GetString();
+    }
+
+    private static async Task AuditSignInAsync(TicketReceivedContext context)
+    {
+        context.HttpContext.Response.Cookies.Delete(LocaleCookieName, new CookieOptions
+        {
+            Path = CallbackPath,
+            SameSite = SameSiteMode.Lax,
+            Secure = context.HttpContext.Request.Scheme == Uri.UriSchemeHttps
+        });
+        var ownerId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!long.TryParse(ownerId, out var actorId))
+        {
+            context.Fail("The administrator identity is invalid.");
+            return;
+        }
+
+        await context.HttpContext.RequestServices.GetRequiredService<IAdminAuditStore>()
+            .AppendAsync(new AdminAuditEvent(
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                actorId,
+                "sign_in",
+                "succeeded",
+                null,
+                null,
+                null),
+                context.HttpContext.RequestAborted);
+    }
+
+    private static async Task HandleRemoteFailureAsync(
+        RemoteFailureContext context,
+        AdminOptions adminOptions)
+    {
+        await context.HttpContext.RequestServices.GetRequiredService<IAdminAuditStore>()
+            .AppendAsync(new AdminAuditEvent(
+                Guid.NewGuid(),
+                DateTimeOffset.UtcNow,
+                null,
+                "sign_in",
+                "failed",
+                null,
+                null,
+                null),
+                context.HttpContext.RequestAborted);
+
+        var locale = context.Request.Cookies.TryGetValue(LocaleCookieName, out var value) &&
+            (value == "es" || value == "en")
+            ? value
+            : "es";
+        context.Response.Cookies.Delete(LocaleCookieName, new CookieOptions
+        {
+            Path = CallbackPath,
+            SameSite = SameSiteMode.Lax,
+            Secure = context.HttpContext.Request.Scheme == Uri.UriSchemeHttps
+        });
+        context.Response.Redirect(
+            $"{adminOptions.FrontendOrigin}/{locale}/admin/login?error=denied");
+        context.HandleResponse();
+    }
+}
