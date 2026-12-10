@@ -119,8 +119,7 @@ authentication and HTTP handler substitutes.
 The eventual feature target is for the local owner to complete the documented
 lifecycle with strong backend authorization, revocable bounded server-side
 sessions, CSRF and replay protection, redacted audit events, Spanish/English
-accessible UI and no change to public MCP or project behavior. At this
-checkpoint, only owner authentication and the private shell are available. The
-admin feature remains disabled by default; a successful local check is not
+accessible UI and no change to public MCP or project behavior. The local implementation includes owner authentication, the private shell and
+the document lifecycle. The admin feature remains disabled by default; a successful local check is not
 evidence that hosted authentication meets the constitution's MFA assurance
 gate.
