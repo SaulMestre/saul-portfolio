@@ -29,7 +29,7 @@ export function AdminLogin({ locale, authStartUrl, error }: AdminLoginProps) {
             {errorMessage}
           </p>
         ) : null}
-        {authStartUrl && !errorMessage ? (
+        {authStartUrl && error !== "unavailable" ? (
           <a className="ui-action" data-variant="primary" href={authStartUrl}>
             {copy.adminSignIn}
           </a>
