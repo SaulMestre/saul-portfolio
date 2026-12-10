@@ -1,0 +1,525 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OAuth;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Portfolio.Api.Administration;
+using Portfolio.Api.Security;
+using Portfolio.Application.Administration;
+using Xunit;
+
+namespace Portfolio.Tests;
+
+public sealed class AdminEndpointTests
+{
+    [Fact]
+    public async Task LoginChallengeUsesReadUserPkceStateAndDisablesSignup()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+
+        using var response = await client.GetAsync("/api/admin/auth/github?locale=en");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var location = Assert.IsType<Uri>(response.Headers.Location);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(location.Query);
+        Assert.Equal("https://github.com/login/oauth/authorize", location.GetLeftPart(UriPartial.Path));
+        Assert.Equal("read:user", query["scope"].ToString());
+        Assert.Equal("false", query["allow_signup"].ToString());
+        Assert.False(string.IsNullOrWhiteSpace(query["state"].ToString()));
+        Assert.Equal("S256", query["code_challenge_method"].ToString());
+        Assert.False(string.IsNullOrWhiteSpace(query["code_challenge"].ToString()));
+    }
+
+    [Fact]
+    public async Task LoginChallengeRejectsAnUnconfiguredHost()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/github?locale=es");
+        request.Headers.Host = "attacker.example";
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("invalid_request", body.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task TamperedOAuthStateFailsAndDoesNotIssueAnAdministratorCookie()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var response = await client.GetAsync("/signin-github?code=synthetic-code&state=tampered");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(
+            "http://127.0.0.1:3000/es/admin/login?error=denied",
+            response.Headers.Location?.ToString());
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
+            value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task OAuthCallbackUsesThePkceVerifierAndRevokesTheTemporaryToken()
+    {
+        var provider = new FakeGitHubHandler(revokeSuccessfully: true);
+        using var providerClient = new HttpClient(provider, disposeHandler: false);
+        await using var app = await StartTestApp(providerClient);
+        using var client = CreateClient(app);
+        using var challenge = await client.GetAsync("/api/admin/auth/github?locale=en");
+        var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
+        var state = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query)["state"]
+            .ToString();
+        var correlationCookie = GetOAuthCookies(challenge);
+
+        using var callback = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/signin-github?code=synthetic-code&state={Uri.EscapeDataString(state)}");
+        callback.Headers.Add("Cookie", correlationCookie);
+        using var response = await client.SendAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/en/admin", response.Headers.Location?.ToString());
+        Assert.False(string.IsNullOrWhiteSpace(provider.CodeVerifier));
+        Assert.True(provider.RevocationAttempted);
+        Assert.Single(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+    }
+
+    [Fact]
+    public async Task OAuthCallbackDoesNotIssueASessionWhenTokenRevocationFails()
+    {
+        var provider = new FakeGitHubHandler(revokeSuccessfully: false);
+        using var providerClient = new HttpClient(provider, disposeHandler: false);
+        await using var app = await StartTestApp(providerClient);
+        using var client = CreateClient(app);
+        using var challenge = await client.GetAsync("/api/admin/auth/github?locale=en");
+        var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
+        var state = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query)["state"]
+            .ToString();
+        var correlationCookie = GetOAuthCookies(challenge);
+
+        using var callback = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/signin-github?code=synthetic-code&state={Uri.EscapeDataString(state)}");
+        callback.Headers.Add("Cookie", correlationCookie);
+        using var response = await client.SendAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(
+            "http://127.0.0.1:3000/en/admin/login?error=denied",
+            response.Headers.Location?.ToString());
+        Assert.Empty(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+        Assert.True(provider.RevocationAttempted);
+        Assert.DoesNotContain(
+            response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
+            value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task OAuthCallbackFailsClosedWhenTheProviderRejectsThePkceVerifier()
+    {
+        var provider = new FakeGitHubHandler(revokeSuccessfully: true, rejectPkceVerifier: true);
+        using var providerClient = new HttpClient(provider, disposeHandler: false);
+        await using var app = await StartTestApp(providerClient);
+        using var client = CreateClient(app);
+        using var challenge = await client.GetAsync("/api/admin/auth/github?locale=es");
+        var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
+        var state = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query)["state"]
+            .ToString();
+        using var callback = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/signin-github?code=synthetic-code&state={Uri.EscapeDataString(state)}");
+        callback.Headers.Add("Cookie", GetOAuthCookies(challenge));
+
+        using var response = await client.SendAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(
+            "http://127.0.0.1:3000/es/admin/login?error=denied",
+            response.Headers.Location?.ToString());
+        Assert.False(string.IsNullOrWhiteSpace(provider.CodeVerifier));
+        Assert.Empty(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+    }
+
+    [Fact]
+    public async Task AnonymousSessionRequestIsUnauthorizedAndNotCached()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+
+        using var response = await client.GetAsync("/api/admin/auth/session");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+        Assert.Equal("noindex, nofollow", response.Headers.GetValues("X-Robots-Tag").Single());
+    }
+
+    [Fact]
+    public async Task NonOwnerCannotReadTheSessionEndpoint()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/654321");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        request.Headers.Add("Cookie", sessionCookie);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionResponseContainsOnlySafeIdentityAndAntiforgeryData()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/123456");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        request.Headers.Add("Cookie", sessionCookie);
+
+        using var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(
+            new[] { "authenticated", "displayName", "requestToken" },
+            body.RootElement.EnumerateObject()
+                .Select(property => property.Name)
+                .Order(StringComparer.Ordinal)
+                .ToArray());
+        Assert.True(body.RootElement.GetProperty("authenticated").GetBoolean());
+        Assert.Equal("synthetic-owner", body.RootElement.GetProperty("displayName").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("requestToken").GetString()));
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LogoutRemovesTheServerTicketAndRejectsCookieReplay()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/123456");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var sessionRequest = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        sessionRequest.Headers.Add("Cookie", sessionCookie);
+        using var session = await client.SendAsync(sessionRequest);
+        using var sessionBody = JsonDocument.Parse(await session.Content.ReadAsStringAsync());
+        var requestToken = sessionBody.RootElement.GetProperty("requestToken").GetString()
+            ?? throw new InvalidOperationException("The test antiforgery token is missing.");
+        var antiforgeryCookie = GetCookieByPrefix(session, ".AspNetCore.Antiforgery");
+
+        using var missingToken = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/logout");
+        missingToken.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+        missingToken.Headers.Add("Origin", "http://127.0.0.1:3000");
+        using var missingTokenResponse = await client.SendAsync(missingToken);
+        Assert.Equal(HttpStatusCode.Forbidden, missingTokenResponse.StatusCode);
+        using var missingTokenBody = JsonDocument.Parse(await missingTokenResponse.Content.ReadAsStringAsync());
+        Assert.Equal("csrf_rejected", missingTokenBody.RootElement.GetProperty("code").GetString());
+
+        using var wrongOrigin = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/logout");
+        wrongOrigin.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+        wrongOrigin.Headers.Add("Origin", "http://localhost:3000");
+        wrongOrigin.Headers.Add(AdminRequestSecurity.AntiforgeryHeaderName, requestToken);
+        using var wrongOriginResponse = await client.SendAsync(wrongOrigin);
+        Assert.Equal(HttpStatusCode.Forbidden, wrongOriginResponse.StatusCode);
+        using var wrongOriginBody = JsonDocument.Parse(await wrongOriginResponse.Content.ReadAsStringAsync());
+        Assert.Equal("origin_rejected", wrongOriginBody.RootElement.GetProperty("code").GetString());
+
+        using var validLogout = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/logout");
+        validLogout.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+        validLogout.Headers.Add("Origin", "http://127.0.0.1:3000");
+        validLogout.Headers.Add(AdminRequestSecurity.AntiforgeryHeaderName, requestToken);
+        using var validLogoutResponse = await client.SendAsync(validLogout);
+        Assert.Equal(HttpStatusCode.NoContent, validLogoutResponse.StatusCode);
+
+        using var replay = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        replay.Headers.Add("Cookie", sessionCookie);
+        using var replayResponse = await client.SendAsync(replay);
+        Assert.Equal(HttpStatusCode.Unauthorized, replayResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ExpiredIdleOrAbsoluteSessionIsRejected(
+        bool expireIdle,
+        bool expireAbsolute)
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/123456");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        app.Services.GetRequiredService<FakeAdminTicketStore>()
+            .ExpireAll(expireIdle, expireAbsolute);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        request.Headers.Add("Cookie", sessionCookie);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private static async Task<WebApplication> StartTestApp(HttpClient? providerClient = null)
+    {
+        var options = CreateAdminOptions();
+        var availability = options.GetAvailability();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(availability);
+        builder.AddPublicReadSecurity();
+        builder.AddAdminRequestSecurity(options);
+        builder.AddAdminAuthentication(options, availability);
+        builder.Services.RemoveAll<IAdminTicketStore>();
+        builder.Services.AddSingleton<FakeAdminTicketStore>();
+        builder.Services.AddSingleton<IAdminTicketStore>(
+            services => services.GetRequiredService<FakeAdminTicketStore>());
+        builder.Services.RemoveAll<IAdminAuditStore>();
+        builder.Services.AddSingleton<FakeAdminAuditStore>();
+        builder.Services.AddSingleton<IAdminAuditStore>(
+            services => services.GetRequiredService<FakeAdminAuditStore>());
+        if (providerClient is not null)
+        {
+            builder.Services.PostConfigure<OAuthOptions>(
+                AdminAuthentication.GitHubScheme,
+                oauthOptions => oauthOptions.Backchannel = providerClient);
+        }
+
+        var app = builder.Build();
+        app.UseRouting();
+        app.UseCallbackOriginValidation(options, availability);
+        app.UseAuthentication();
+        app.UseAdminCookieAuthentication(availability);
+        app.UsePublicReadSecurity();
+        app.UseAdminRequestSecurity(options, availability);
+        app.UseAuthorization();
+        app.MapAdminEndpoints(options);
+        app.MapGet("/test/sign-in/{userId:long}", async (HttpContext context, long userId) =>
+        {
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, userId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new Claim(ClaimTypes.Name, "synthetic-owner")
+            ], AdminAuthentication.CookieScheme));
+            await context.SignInAsync(
+                AdminAuthentication.CookieScheme,
+                principal,
+                new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow });
+            return Results.NoContent();
+        });
+        await app.StartAsync();
+        return app;
+    }
+
+    private static HttpClient CreateClient(WebApplication app)
+    {
+        var client = app.GetTestClient();
+        client.BaseAddress = new Uri("http://127.0.0.1:5080");
+        return client;
+    }
+
+    private static AdminOptions CreateAdminOptions() => new()
+    {
+        Enabled = true,
+        GitHub = new AdminGitHubOptions
+        {
+            ClientId = "synthetic-client",
+            ClientSecret = "synthetic-secret",
+            OwnerUserId = "123456",
+            CallbackUrl = "http://127.0.0.1:5080/signin-github"
+        },
+        FrontendOrigin = "http://127.0.0.1:3000",
+        DatabaseConnection = "Host=127.0.0.1;Database=portfolio_test;Username=test;Password=synthetic"
+    };
+
+    private static string GetCookie(HttpResponseMessage response, string name)
+    {
+        var cookie = Assert.Single(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith($"{name}=", StringComparison.Ordinal));
+        return cookie.Split(';', 2)[0];
+    }
+
+    private static string GetCookieByPrefix(HttpResponseMessage response, string prefix)
+    {
+        var cookie = Assert.Single(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith(prefix, StringComparison.Ordinal));
+        return cookie.Split(';', 2)[0];
+    }
+
+    private static string GetOAuthCookies(HttpResponseMessage response) =>
+        string.Join("; ", response.Headers.GetValues("Set-Cookie")
+            .Where(value =>
+                value.StartsWith(".AspNetCore.Correlation.", StringComparison.Ordinal) ||
+                value.StartsWith("portfolio.admin.oauth.locale=", StringComparison.Ordinal))
+            .Select(value => value.Split(';', 2)[0]));
+
+    private sealed class FakeGitHubHandler(
+        bool revokeSuccessfully,
+        bool rejectPkceVerifier = false) : HttpMessageHandler
+    {
+        public string? CodeVerifier { get; private set; }
+        public bool RevocationAttempted { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath == "/login/oauth/access_token")
+            {
+                var form = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(
+                    $"?{await request.Content!.ReadAsStringAsync(cancellationToken)}");
+                CodeVerifier = form["code_verifier"].ToString();
+                if (rejectPkceVerifier)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    {
+                        Content = new StringContent(
+                            """{"error":"incorrect_verifier"}""",
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"access_token":"synthetic-access-token","scope":"read:user","token_type":"bearer"}""",
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/user")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"id":123456,"login":"synthetic-owner","two_factor_authentication":true}""",
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/applications/synthetic-client/token")
+            {
+                RevocationAttempted = true;
+                return new HttpResponseMessage(
+                    revokeSuccessfully ? HttpStatusCode.NoContent : HttpStatusCode.Unauthorized);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    private sealed class FakeAdminTicketStore : IAdminTicketStore
+    {
+        private readonly ConcurrentDictionary<string, AdminTicketSession> _sessions = new();
+        public IEnumerable<string> SessionKeys => _sessions.Keys;
+
+        public Task<AdminTicketSession?> GetAsync(
+            string sessionKeyHash,
+            DateTimeOffset now,
+            CancellationToken cancellationToken)
+        {
+            _sessions.TryGetValue(sessionKeyHash, out var session);
+            return Task.FromResult(session is not null &&
+                session.IdleExpiresAt > now &&
+                session.AbsoluteExpiresAt > now
+                ? session
+                : null);
+        }
+
+        public Task StoreAsync(AdminTicketSession session, CancellationToken cancellationToken)
+        {
+            if (!_sessions.TryAdd(session.SessionKeyHash, session))
+            {
+                throw new InvalidOperationException("The test session key was duplicated.");
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> RenewAsync(
+            string sessionKeyHash,
+            byte[] ticket,
+            DateTimeOffset lastActivityAt,
+            DateTimeOffset idleExpiresAt,
+            CancellationToken cancellationToken)
+        {
+            if (!_sessions.TryGetValue(sessionKeyHash, out var session) ||
+                session.AbsoluteExpiresAt <= lastActivityAt)
+            {
+                return Task.FromResult(false);
+            }
+
+            _sessions[sessionKeyHash] = session with
+            {
+                Ticket = ticket,
+                LastActivityAt = lastActivityAt,
+                IdleExpiresAt = idleExpiresAt
+            };
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> RemoveAsync(string sessionKeyHash, CancellationToken cancellationToken) =>
+            Task.FromResult(_sessions.TryRemove(sessionKeyHash, out _));
+
+        public Task<int> PruneExpiredAsync(
+            DateTimeOffset now,
+            int batchSize,
+            CancellationToken cancellationToken)
+        {
+            var expired = _sessions.Where(pair =>
+                pair.Value.IdleExpiresAt <= now || pair.Value.AbsoluteExpiresAt <= now)
+                .Take(batchSize)
+                .Select(pair => pair.Key)
+                .ToArray();
+            foreach (var key in expired)
+            {
+                _sessions.TryRemove(key, out _);
+            }
+
+            return Task.FromResult(expired.Length);
+        }
+
+        public void ExpireAll(bool expireIdle, bool expireAbsolute)
+        {
+            foreach (var (key, session) in _sessions)
+            {
+                _sessions[key] = session with
+                {
+                    IdleExpiresAt = expireIdle ? DateTimeOffset.UtcNow.AddSeconds(-1) : session.IdleExpiresAt,
+                    AbsoluteExpiresAt = expireAbsolute
+                        ? DateTimeOffset.UtcNow.AddSeconds(-1)
+                        : session.AbsoluteExpiresAt
+                };
+            }
+        }
+    }
+
+    private sealed class FakeAdminAuditStore : IAdminAuditStore
+    {
+        public Task AppendAsync(AdminAuditEvent auditEvent, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<AdminAuditEvent?> FindByRequestAsync(
+            long actorGitHubId,
+            Guid requestId,
+            CancellationToken cancellationToken) => Task.FromResult<AdminAuditEvent?>(null);
+    }
+}
