@@ -195,6 +195,39 @@ public sealed class AdminPersistenceTests
     }
 
     [Fact]
+    public async Task ConcurrentRetentionCallsRemoveOnlyOldRowsWithoutOverlap()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var reader = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var token = CancellationToken.None;
+        var marker = Guid.NewGuid();
+        await using var insert = source.CreateCommand("""
+            INSERT INTO administration.audit_events (event_id, occurred_at, operation, outcome, document_id)
+            SELECT gen_random_uuid(), now() - interval '100 days', 'fixture', 'old', @marker
+            FROM generate_series(1, 700)
+            UNION ALL
+            SELECT gen_random_uuid(), now(), 'fixture', 'recent', @marker
+            """);
+        insert.Parameters.AddWithValue("marker", marker);
+        Assert.Equal(701, await insert.ExecuteNonQueryAsync(token));
+
+        var store = new PostgresAdminAuditRetentionStore(source);
+        var removed = await Task.WhenAll(store.PruneBatchAsync(token), store.PruneBatchAsync(token));
+        Assert.All(removed, count => Assert.InRange(count, 0, 500));
+        Assert.Equal(700, removed.Sum());
+        Assert.Equal(0, await store.PruneBatchAsync(token));
+        await using var remaining = source.CreateCommand("""
+            SELECT outcome FROM administration.audit_events WHERE document_id = @marker
+            """);
+        remaining.Parameters.AddWithValue("marker", marker);
+        Assert.Equal("recent", await remaining.ExecuteScalarAsync(token));
+
+        var readerStore = new PostgresAdminAuditRetentionStore(reader);
+        var denied = await Assert.ThrowsAsync<PostgresException>(() => readerStore.PruneBatchAsync(token));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
+    }
+
+    [Fact]
     public async Task PublicReaderCannotAccessAdministrationSchema()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_READER");

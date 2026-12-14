@@ -124,6 +124,46 @@ public sealed class AdminKnowledgeListTests
     }
 
     [Fact]
+    public async Task PublicationHistorySurvivesRetractionWithoutAnyAuditEvents()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresKnowledgeDocumentStore(source);
+        var workflow = new KnowledgeDocumentWorkflow(store);
+        var token = CancellationToken.None;
+        var revision = Revision("Synthetic publication history.");
+        await store.AppendDraftAsync(revision, token);
+        Assert.False(await store.PublishAsync(revision.DocumentId, revision.Id, token));
+        Assert.Equal(KnowledgePublicationStatus.NotPublished, await StatusAsync());
+
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(revision.DocumentId, revision.Id, token));
+        Assert.Equal(KnowledgePublicationStatus.Published, await StatusAsync());
+        var outcomes = await Task.WhenAll(
+            store.RetractAsync(revision.DocumentId, token),
+            store.RetractAsync(revision.DocumentId, token));
+        Assert.Single(outcomes, outcome => outcome == KnowledgeRetractionOutcome.Retracted);
+        Assert.Single(outcomes, outcome => outcome == KnowledgeRetractionOutcome.NotPublished);
+        Assert.Equal(KnowledgePublicationStatus.Retracted, await StatusAsync());
+
+        async Task<KnowledgePublicationStatus> StatusAsync()
+        {
+            KnowledgeDocumentCursor? cursor = null;
+            do
+            {
+                var page = await store.ListSummariesAsync(cursor, 50, token);
+                var summary = page.Items.SingleOrDefault(item => item.DocumentId == revision.DocumentId);
+                if (summary is not null)
+                {
+                    return summary.PublicationStatus;
+                }
+
+                cursor = page.NextCursor;
+            } while (cursor is not null);
+            throw new InvalidOperationException("Synthetic document was not found.");
+        }
+    }
+
+    [Fact]
     public async Task SummaryPageSizeIsBoundedAndAnAfterCursorCanReturnAnEmptyPage()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");

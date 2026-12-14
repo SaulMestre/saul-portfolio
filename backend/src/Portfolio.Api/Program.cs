@@ -15,7 +15,7 @@ builder.Services.AddSingleton(adminOptions);
 builder.Services.AddSingleton(adminAvailability);
 builder.AddAdminRequestSecurity(adminOptions);
 builder.AddAdminAuthentication(adminOptions, adminAvailability);
-builder.Services.AddAdminKnowledgeServices(adminAvailability);
+builder.Services.AddAdminKnowledgeServices(adminAvailability, adminOptions.AuditRetentionEnabled);
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
 builder.Services.AddMcpServer()
