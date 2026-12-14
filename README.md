@@ -2,20 +2,54 @@
 
 A personal software engineering portfolio that presents real projects, technical decisions, development practices and an interactive demonstration of conversational AI.
 
-## Planned experience
+## Current status
 
-- Project case studies and verified technology choices.
-- Professional profile and development methodology.
-- An illustrated, milestone-driven timeline with an evolving character.
-- A grounded conversational assistant with a public, structured decision-event panel.
-- Private administration for approved public content and knowledge.
+Early development. The bootstrap, the public project catalog and the first MCP app are implemented; the public website is not launched yet and its hosting is still undecided.
 
-## Proposed stack
+| Area | State |
+| --- | --- |
+| Web shell (Next.js) | Implemented. Spanish and English routes, light/dark themes, design-system showcase. Deliberately `noindex`. |
+| Chat-first home | Implemented. Static, disabled question entry plus a featured-projects section loaded from the backend. No conversational engine yet. |
+| Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
+| MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
+| Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL. Public search/fetch, semantic retrieval and the integrated assistant are not active. |
+| Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default and limited to local/loopback use; fresh MFA and the hosted admin proxy (spec 008) are still pending. |
 
-React, TypeScript, ASP.NET Core, PostgreSQL, GitHub Actions and Render. AI providers will be behind a replaceable interface.
+Not implemented yet: the integrated web assistant, the illustrated timeline, the professional profile pages and a production deployment of the website.
 
-## Status
+## Stack
 
-Planning. No application functionality is implemented yet. See the [project constitution](.specify/memory/constitution.md) and [product brief](docs/product-brief.md).
+- Frontend: Next.js 16, React 19, strict TypeScript, Tailwind CSS, Vitest and Playwright. Node.js 24.
+- Backend: ASP.NET Core on .NET 11, layered as Domain, Application, Infrastructure and Api. EF Core with PostgreSQL and pgvector.
+- MCP: ModelContextProtocol.AspNetCore with a single-file React view built by Vite.
+- CI and hosting: GitHub Actions; MCP preview packaged with `Dockerfile.mcp` and deployed on Render.
+
+## Repository layout
+
+```text
+frontend/   Next.js web app, MCP view (frontend/mcp) and end-to-end tests
+backend/    .NET solution (src/, tests/, database/)
+specs/      Spec Kit features 002–008 (spec, plan, tasks)
+docs/       Product brief, architecture, design system, development and security notes
+scripts/    Verification and deployment helpers
+```
+
+## Getting started
+
+See [docs/development.md](docs/development.md) for toolchains and commands. In short:
+
+```sh
+cd frontend && npm ci && npm run build:mcp && cd ..
+dotnet restore backend/Portfolio.slnx --locked-mode
+dotnet run --project backend/src/Portfolio.Api --no-restore -- --urls http://localhost:5080
+cd frontend && PORTFOLIO_API_URL=http://localhost:5080 npm run dev
+```
+
+## Documentation
+
+- [Project constitution](.specify/memory/constitution.md) — binding requirements.
+- [Product brief](docs/product-brief.md) — product scope.
+- [Architecture](docs/architecture.md) — current and proposed boundaries.
+- [MCP preview deployment](docs/mcp-preview-deployment.md).
 
 This repository is public for inspection. Credentials, private data and proprietary third-party code must never be committed. No open-source license has been granted at this stage.
