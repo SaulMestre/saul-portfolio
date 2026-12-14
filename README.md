@@ -13,7 +13,7 @@ Early development. The bootstrap, the public project catalog and the first MCP a
 | Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
 | MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
 | Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL. Public search/fetch, semantic retrieval and the integrated assistant are not active. |
-| Administration | Owner-only document manager with GitHub OAuth. Disabled by default and limited to local/loopback use until the release-hardening work (spec 008) is approved and done. |
+| Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default and limited to local/loopback use; fresh MFA and the hosted admin proxy (spec 008) are still pending. |
 
 Not implemented yet: the integrated web assistant, the illustrated timeline, the professional profile pages and a production deployment of the website.
 
