@@ -48,21 +48,27 @@ run_sql() {
 # Generate the idempotent script from the committed EF migrations, never handwritten DDL.
 # Running it inside this disposable container preserves the isolated default mode.
 migration_sql="$(mktemp)"
-trap 'rm -f "$migration_sql"; cleanup' EXIT
+previous_sql="$(mktemp)"
+trap 'rm -f "$migration_sql" "$previous_sql"; cleanup' EXIT
 dotnet tool restore --tool-manifest "$root/.config/dotnet-tools.json"
 dotnet tool run dotnet-ef -- migrations script --idempotent \
     --project "$root/backend/src/Portfolio.Infrastructure" \
     --startup-project "$root/backend/src/Portfolio.Infrastructure" \
     --context PortfolioDbContext --output "$migration_sql"
-run_sql "$migration_sql"
+dotnet tool run dotnet-ef -- migrations script 0 20261207164747_Administration --idempotent \
+    --project "$root/backend/src/Portfolio.Infrastructure" \
+    --startup-project "$root/backend/src/Portfolio.Infrastructure" \
+    --context PortfolioDbContext --output "$previous_sql"
+run_sql "$previous_sql"
 run_sql "$database/tests/seed.sql"
+run_sql "$migration_sql"
 run_sql "$migration_sql"
 run_sql "$database/tests/verify.sql"
 # Verify a second, empty database independently.
 docker exec "$container" createdb -U postgres portfolio_knowledge_clean
 docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 < "$migration_sql"
 docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 -c \
-    'DO $$ BEGIN IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 2 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION '\''Clean install failed'\''; END IF; END $$;'
+    'DO $$ BEGIN IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 4 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION '\''Clean install failed'\''; END IF; END $$;'
 
 if [ "$#" -gt 0 ]; then
     operator_password="$(openssl rand -hex 24)"
@@ -81,6 +87,7 @@ GRANT USAGE ON SCHEMA administration TO knowledge_test_operator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON administration.admin_sessions TO knowledge_test_operator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON administration.idempotency_records TO knowledge_test_operator;
 GRANT SELECT, INSERT ON administration.audit_events TO knowledge_test_operator;
+GRANT EXECUTE ON FUNCTION administration.prune_audit_events() TO knowledge_test_operator;
 SQL
     binding="$(docker port "$container" 5432/tcp)"
     port="${binding##*:}"

@@ -11,6 +11,7 @@ public sealed record AdminOptions
     public const string IncompleteConfigurationReasonCode = "admin_configuration_incomplete";
 
     public bool Enabled { get; init; }
+    public bool AuditRetentionEnabled { get; init; }
     public AdminGitHubOptions GitHub { get; init; } = new();
     public string? FrontendOrigin { get; init; }
     public string? DatabaseConnection { get; init; }
@@ -25,6 +26,7 @@ public sealed record AdminOptions
         return new AdminOptions
         {
             Enabled = enabledIsValid && enabled,
+            AuditRetentionEnabled = bool.TryParse(section["AuditRetentionEnabled"], out var retentionEnabled) && retentionEnabled,
             GitHub = new AdminGitHubOptions
             {
                 ClientId = section["GitHub:ClientId"],
