@@ -223,3 +223,7 @@ npx playwright test --config playwright.dev.config.ts. Run the production
 performance suite with npx playwright test --config playwright.performance.config.ts
 after npm run build. Axe-core is an exact development dependency for browser
 accessibility checks; the automated scan is not certification.
+
+## Conversational assistant configuration
+
+Backend keys: `Conversation:Enabled`, `ConversationProxy:SharedToken` (at least 32 characters), `Conversation:LanguageModel:{Provider,Model,Endpoint,TimeoutSeconds,Parameters}`, `Conversation:Embeddings:{Provider,Model,ModelVersion,Dimensions,Endpoint,TimeoutSeconds,MaximumBatchSize,Parameters}`, `Conversation:MaximumConcurrentConversations` (default 5), `Conversation:SessionIdleTimeoutMinutes` (default 20) and `Conversation:RequestTimeoutSeconds` (default 20). Frontend server-only variables: `PORTFOLIO_API_URL`, `CONVERSATION_PROXY_TOKEN`, `CONVERSATION_TRUSTED_PEER_HEADER`. Without a registered provider adapter the assistant stays unavailable. Test providers live only in `backend/tests`.

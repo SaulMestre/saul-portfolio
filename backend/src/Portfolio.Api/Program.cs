@@ -1,4 +1,5 @@
 using Portfolio.Api.Administration;
+using Portfolio.Api.Conversations;
 using Portfolio.Api.Mcp;
 using Portfolio.Api.Projects;
 using Portfolio.Api.Security;
@@ -16,6 +17,7 @@ builder.Services.AddSingleton(adminAvailability);
 builder.AddAdminRequestSecurity(adminOptions);
 builder.AddAdminAuthentication(adminOptions, adminAvailability);
 builder.Services.AddAdminKnowledgeServices(adminAvailability, adminOptions.AuditRetentionEnabled);
+builder.Services.AddConversation(builder.Configuration);
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
 builder.Services.AddMcpServer()
@@ -45,6 +47,7 @@ app.UseAdminRequestSecurity(adminOptions, adminAvailability);
 app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapProjectEndpoints();
+app.MapConversationEndpoints();
 app.MapAdminEndpoints(adminOptions);
 app.MapMcp("/mcp");
 app.Run();

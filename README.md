@@ -12,7 +12,7 @@ Early development. The localized creative public frontend, public project catalo
 | Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and a journey introduction. No conversational engine yet. |
 | Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
 | MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
-| Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL. Public search/fetch, semantic retrieval and the integrated assistant are not active. |
+| Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL, plus a shared bounded lexical search/fetch Application capability. It is not exposed publicly; semantic retrieval remains unevaluated and the integrated assistant is not active. |
 | Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default. Fresh MFA and hosted admin proxy are implemented; hosted activation is separately gated. |
 
 Not implemented yet: the integrated web assistant, the illustrated timeline, the professional profile pages and a production deployment of the website.
@@ -53,3 +53,7 @@ cd frontend && PORTFOLIO_API_URL=http://localhost:5080 npm run dev
 - [MCP preview deployment](docs/mcp-preview-deployment.md).
 
 This repository is public for inspection. Credentials, private data and proprietary third-party code must never be committed. No open-source license has been granted at this stage.
+
+## Conversational assistant status
+
+Feature 010 implements the provider-agnostic conversational assistant (backend, same-origin proxy and UI). It is disabled by default and remains unavailable until a real provider adapter and published-knowledge reader are wired in; see `docs/architecture.md`.
