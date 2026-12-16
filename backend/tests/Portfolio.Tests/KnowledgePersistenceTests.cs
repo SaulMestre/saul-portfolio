@@ -139,6 +139,55 @@ public sealed class KnowledgePersistenceTests
     }
 
     [Fact]
+    public async Task PublishedSearchRanksLexicallyAndExcludesUnpublishedAndOtherLocales()
+    {
+        await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(operatorSource);
+        var queries = new PublishedKnowledgeQueries(new PostgresPublishedKnowledgeReader(readerSource));
+        var token = CancellationToken.None;
+        var stronglyRelevant = Draft(Guid.NewGuid(), "account authentication account");
+        var weaklyRelevant = Draft(Guid.NewGuid(), "account");
+        var unpublished = Draft(Guid.NewGuid(), "account authentication unpublished");
+        var spanish = new KnowledgeRevision(Guid.NewGuid(), Guid.NewGuid(), "Synthetic Spanish title",
+            "es", "synthetic source", "cuenta autenticacion");
+
+        async Task<KnowledgeChunk> IndexAsync(KnowledgeRevision revision, bool publish)
+        {
+            await store.AppendDraftAsync(revision, token);
+            Assert.True(await store.ApproveAsync(revision.Id, token));
+            var chunk = Assert.Single(KnowledgeChunker.Split(revision, token));
+            Assert.True(await store.StoreIndexAsync(revision.Id, [chunk], token));
+            if (publish)
+            {
+                Assert.True(await store.PublishAsync(revision.DocumentId, revision.Id, token));
+            }
+
+            return chunk;
+        }
+
+        var strongChunk = await IndexAsync(stronglyRelevant, publish: true);
+        var weakChunk = await IndexAsync(weaklyRelevant, publish: true);
+        var draftChunk = await IndexAsync(unpublished, publish: false);
+        var spanishChunk = await IndexAsync(spanish, publish: true);
+
+        var englishResults = await queries.SearchAsync("account authentication", "en", token);
+        Assert.Equal(strongChunk.Id, englishResults[0].Id);
+        Assert.Contains(weakChunk.Id, englishResults.Select(item => item.Id));
+        Assert.DoesNotContain(draftChunk.Id, englishResults.Select(item => item.Id));
+        Assert.DoesNotContain(spanishChunk.Id, englishResults.Select(item => item.Id));
+
+        var spanishResults = await queries.SearchAsync("cuenta autenticacion", "es", token);
+        Assert.Equal(spanishChunk.Id, Assert.Single(spanishResults).Id);
+
+        Assert.Equal(KnowledgeRetractionOutcome.Retracted,
+            await store.RetractAsync(stronglyRelevant.DocumentId, token));
+        Assert.DoesNotContain(strongChunk.Id,
+            (await queries.SearchAsync("account authentication", "en", token)).Select(item => item.Id));
+        Assert.Null(await queries.FetchAsync(strongChunk.Id, token));
+    }
+
+    [Fact]
     public async Task OperatorWorkflowReviewsPublishesReindexesAndRetracts()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");

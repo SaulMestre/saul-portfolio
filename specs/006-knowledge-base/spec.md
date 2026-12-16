@@ -2,7 +2,7 @@
 
 **Feature branch**: `006-knowledge-base`
 **Created**: 2026-12-03
-**Status**: Proposed; owner review required.
+**Status**: Approved by owner on 2026-12-16.
 
 ## Goal
 

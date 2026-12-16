@@ -3,6 +3,10 @@
 **Prerequisite**: Owner approves specification and plan. Engineering artifacts
 in English; UI Spanish/English. Each slice has a focused PR and real checks.
 
+The owner approved this specification and plan on 2026-12-16. Work is limited
+to local code/tests and synthetic fixtures; no hosted database, migration,
+Render interaction, remote provider or deployment is authorized.
+
 ## PR A — Persistence foundation
 
 Split into A1 (SQL migrations and isolated database checks) and A2 (.NET
@@ -45,13 +49,19 @@ B2 merged in PR #30 after engineering run 47803960298 and secret scanning
 
 ## PR C — Retrieval and evaluation
 
-- [ ] T008 Implement/test shared bounded search and fetch, active-publication
-  filtering and safe item reference contract.
-- [ ] T009 Establish reviewed evaluation dataset and thresholds before testing;
-  compare lexical baseline with exact-vector/hybrid retrieval; record quality,
-  latency, no-answer cases and operational costs.
-- [ ] T010 Gate semantic activation on recorded benefit and owner review;
-  preserve lexical path or revise design if results do not justify it.
+- [x] T008 Implement/test shared bounded lexical search and fetch over the
+  restricted published view, with normalized queries, hard result/context
+  limits, cancellation, safe public projections and publication-isolation
+  tests. Unit tests passed; the PostgreSQL integration test is added but was
+  not run because its harness applies migrations.
+- [ ] T009 Establish an owner-reviewed evaluation dataset and thresholds before
+  testing; compare the lexical baseline with exact-vector/hybrid retrieval and
+  record quality, latency, no-answer cases and operational costs. Blocked
+  pending T007's approved embedding provider and owner review of the
+  evaluation set/thresholds.
+- [x] T010 Keep semantic retrieval disabled until recorded evaluation benefit
+  and separate owner approval; the implemented shared capability uses lexical
+  retrieval only.
 
 ## PR D — MCP integration
 
@@ -70,8 +80,10 @@ adding embeddings. Search preview follows retrieval; no public admin routes.
   requirements, then implement through a separate approved feature. The
   manager is specified in [feature 007](../007-admin-knowledge-manager/spec.md);
   the search explorer follows retrieval.
-- [ ] T014 Specify integrated web assistant over shared retrieval; provider,
+- [x] T014 Specify integrated web assistant over shared retrieval; provider,
   context, outcome events, privacy and spending controls. No generation here.
+  Proposal prepared in [feature 010](../010-web-conversational-assistant/spec.md)
+  and awaits joint owner approval; no assistant code was implemented.
 - [ ] T015 Plan migration of structured catalog to reviewed projections with
   stable identifiers and parity; no duplicate manually maintained facts.
 
