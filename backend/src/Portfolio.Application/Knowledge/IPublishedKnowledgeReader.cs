@@ -5,5 +5,11 @@ public sealed record PublishedPassage(Guid Id, Guid DocumentId, Guid RevisionId,
 
 public interface IPublishedKnowledgeReader
 {
+    Task<IReadOnlyList<PublishedPassage>> SearchAsync(
+        string normalizedQuery,
+        string locale,
+        int limit,
+        CancellationToken cancellationToken);
+
     Task<PublishedPassage?> FetchAsync(Guid chunkId, CancellationToken cancellationToken);
 }

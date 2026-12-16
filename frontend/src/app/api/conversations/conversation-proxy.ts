@@ -1,0 +1,247 @@
+import { isIP } from "node:net";
+import {
+  conversationFailureFromProblem,
+  conversationResponseSchema,
+  conversationStatusSchema,
+  type ConversationFailure,
+} from "../../../features/conversation/conversation-schema";
+
+const maximumRequestBytes = 8 * 1024;
+const maximumResponseCharacters = 64 * 1024;
+const upstreamTimeoutMilliseconds = 25_000;
+const defaultBusyRetrySeconds = 5;
+const maximumRetrySeconds = 3600;
+const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const headerNamePattern = /^[a-z0-9-]{1,64}$/i;
+const reservedPeerHeaders = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "origin",
+  "content-type",
+  "x-portfolio-conversation-peer",
+]);
+
+type ProxyFailure = ConversationFailure | "forbidden";
+
+const problemStatus: Record<ProxyFailure, number> = {
+  invalid_request: 400,
+  message_too_large: 413,
+  session_expired: 404,
+  request_in_progress: 409,
+  rate_limited: 429,
+  busy: 503,
+  unavailable: 503,
+  timeout: 504,
+  forbidden: 403,
+};
+
+type Configuration = { backendOrigin: string; token: string; peer: string };
+
+// Missing or invalid server configuration, including trusted peer metadata, fails closed.
+function readConfiguration(request: Request): Configuration | null {
+  const backendOrigin = parseOrigin(process.env.PORTFOLIO_API_URL);
+  const token = process.env.CONVERSATION_PROXY_TOKEN?.trim();
+  const peerHeader = process.env.CONVERSATION_TRUSTED_PEER_HEADER?.trim().toLowerCase();
+  if (!backendOrigin || !token || !peerHeader) return null;
+  if (!headerNamePattern.test(peerHeader) || reservedPeerHeaders.has(peerHeader)) return null;
+  const peer = request.headers.get(peerHeader)?.trim();
+  if (!peer || isIP(peer) === 0) return null;
+  return { backendOrigin, token, peer };
+}
+
+function parseOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (!(["http:", "https:"] as string[]).includes(url.protocol) || url.username || url.password) {
+      return null;
+    }
+    return url.origin;
+  } catch (error: unknown) {
+    if (!(error instanceof TypeError)) throw error;
+    return null;
+  }
+}
+
+function isSameOrigin(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  const origin = request.headers.get("origin");
+  if (site !== null && site !== "same-origin") return false;
+  if (origin === null) return site === "same-origin";
+  try {
+    return new URL(origin).host === (request.headers.get("host") ?? new URL(request.url).host);
+  } catch (error: unknown) {
+    if (!(error instanceof TypeError)) throw error;
+    return false;
+  }
+}
+
+function problem(failure: ProxyFailure, retryAfter: string | null = null): Response {
+  const code = `conversation.${failure}`;
+  const status = problemStatus[failure];
+  const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
+  if (retryAfter) headers.set("Retry-After", retryAfter);
+  return new Response(JSON.stringify({ type: code, title: code, status, code }), {
+    status,
+    headers,
+  });
+}
+
+function json(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+function readRetryAfter(response: Response): string | null {
+  const value = response.headers.get("Retry-After");
+  if (!value || !/^\d{1,4}$/.test(value)) return null;
+  const seconds = Number(value);
+  return seconds >= 1 && seconds <= maximumRetrySeconds ? String(seconds) : null;
+}
+
+async function readBoundedBody(request: Request): Promise<ArrayBuffer | null> {
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(declaredLength) || declaredLength > maximumRequestBytes) return null;
+  if (!request.body) return new ArrayBuffer(0);
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    total += chunk.value.byteLength;
+    if (total > maximumRequestBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(chunk.value);
+  }
+
+  const body = new ArrayBuffer(total);
+  const bytes = new Uint8Array(body);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
+function isJson(bytes: ArrayBuffer): boolean {
+  try {
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return true;
+  } catch (error: unknown) {
+    if (!(error instanceof SyntaxError || error instanceof TypeError)) throw error;
+    return false;
+  }
+}
+
+type Upstream = { problem: Response } | { problem: null; status: number; text: string };
+
+async function callBackend(
+  request: Request,
+  configuration: Configuration,
+  path: string,
+  method: "GET" | "POST" | "DELETE",
+  body?: ArrayBuffer,
+): Promise<Upstream> {
+  const headers = new Headers({
+    Accept: "application/json",
+    Authorization: `Bearer ${configuration.token}`,
+    "X-Portfolio-Conversation-Peer": configuration.peer,
+  });
+  if (body) headers.set("Content-Type", "application/json");
+
+  try {
+    const response = await fetch(new URL(path, configuration.backendOrigin), {
+      method,
+      headers,
+      body,
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(upstreamTimeoutMilliseconds)]),
+    });
+    const text = await response.text();
+    if (text.length > maximumResponseCharacters) return { problem: problem("unavailable") };
+    if (!response.ok) return { problem: mapUpstreamFailure(response, text) };
+    return { problem: null, status: response.status, text };
+  } catch (error: unknown) {
+    const timedOut =
+      typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      error.name === "TimeoutError";
+    return { problem: problem(timedOut ? "timeout" : "unavailable") };
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error: unknown) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+}
+
+function mapUpstreamFailure(response: Response, text: string): Response {
+  const failure = conversationFailureFromProblem(parseJson(text)) ?? "unavailable";
+  const retryAfter = readRetryAfter(response);
+  return problem(
+    failure,
+    failure === "busy" ? (retryAfter ?? String(defaultBusyRetrySeconds)) : retryAfter,
+  );
+}
+
+export async function proxyStatus(request: Request): Promise<Response> {
+  const configuration = readConfiguration(request);
+  if (!configuration) return json({ available: false });
+  const upstream = await callBackend(request, configuration, "/api/conversations/status", "GET");
+  if (upstream.problem) return json({ available: false });
+  const parsed = conversationStatusSchema.safeParse(parseJson(upstream.text));
+  return json({ available: parsed.success && parsed.data.available });
+}
+
+export async function proxyMessage(request: Request): Promise<Response> {
+  if (!isSameOrigin(request)) return problem("forbidden");
+  const configuration = readConfiguration(request);
+  if (!configuration) return problem("unavailable");
+
+  const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  const body = await readBoundedBody(request);
+  if (body === null) return problem("message_too_large");
+  if (contentType !== "application/json" || !isJson(body)) return problem("invalid_request");
+
+  const upstream = await callBackend(
+    request,
+    configuration,
+    "/api/conversations/messages",
+    "POST",
+    body,
+  );
+  if (upstream.problem) return upstream.problem;
+  const parsed = conversationResponseSchema.safeParse(parseJson(upstream.text));
+  return parsed.success ? json(parsed.data) : problem("unavailable");
+}
+
+export async function proxyReset(request: Request, conversationId: string): Promise<Response> {
+  if (!isSameOrigin(request)) return problem("forbidden");
+  const configuration = readConfiguration(request);
+  if (!configuration) return problem("unavailable");
+  if (!guidPattern.test(conversationId)) return problem("invalid_request");
+
+  const upstream = await callBackend(
+    request,
+    configuration,
+    `/api/conversations/${conversationId}`,
+    "DELETE",
+  );
+  if (upstream.problem) return upstream.problem;
+  return upstream.status === 204
+    ? new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } })
+    : problem("unavailable");
+}
