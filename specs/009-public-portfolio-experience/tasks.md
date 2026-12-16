@@ -5,25 +5,25 @@
 
 ## Phase 1 — Baseline
 
-- [ ] T001 Confirm current main and feature 008 closure, read constitution, product brief and relevant frontend contracts. Record baseline and exact CI evidence in verification.md. (FR-008)
-- [ ] T002 Inspect existing shell, header, tokens, localization, catalog and MCP widget usage. Identify owner-approved content and current truthful MCP status. (FR-002–05)
+- [x] T001 Confirm current main and feature 008 closure, read constitution, product brief and relevant frontend contracts. Record baseline and exact CI evidence in verification.md. (FR-008)
+- [x] T002 Inspect existing shell, header, tokens, localization, catalog and MCP widget usage. Identify owner-approved content and current truthful MCP status. (FR-002–05)
 
 ## Phase 2 — US1: Home identity and illustration
 
-- [ ] T003 [US1] Write shell and locale tests for introduction, main section anchors, theme/language behavior and heading order. Add responsive visual cases at 320/768/1440. (FR-001–02, FR-006–07)
-- [ ] T004 [US1] Implement approved hero layout, original optimized illustrated character and functional section links. Use shared semantic tokens and reduced-motion behavior. (FR-001–02, FR-006–07)
-- [ ] T005 [US1] Refine public layout/header where needed; preserve private routes, skip link, theme and localization. (FR-002, FR-007–08)
+- [x] T003 [US1] Write shell and locale tests for introduction, main section anchors, theme/language behavior and heading order. Add responsive visual cases at 320/768/1440. (FR-001–02, FR-006–07)
+- [x] T004 [US1] Implement approved hero layout, original optimized illustrated character and functional section links. Use shared semantic tokens and reduced-motion behavior. (FR-001–02, FR-006–07)
+- [x] T005 [US1] Refine public layout/header where needed; preserve private routes, skip link, theme and localization. (FR-002, FR-007–08)
 
 ## Phase 3 — US2: Project presentation
 
-- [ ] T006 [US2] Test approved linked/unlinked records, long localized text, empty/unavailable states and shared MCP compatibility. (FR-003, FR-007, FR-009)
-- [ ] T007 [US2] Implement responsive visual project grid using approved API content only; avoid fabricated thumbnails, technology tags or destinations. (FR-003, FR-009)
+- [x] T006 [US2] Test approved linked/unlinked records, long localized text, empty/unavailable states and shared MCP compatibility. (FR-003, FR-007, FR-009)
+- [x] T007 [US2] Implement responsive visual project grid using approved API content only; avoid fabricated thumbnails, technology tags or destinations. (FR-003, FR-009)
 
 ## Phase 4 — US3/US4: AI and journey
 
-- [ ] T008 [US3] Test explicitly unavailable chat, absence of question submission/network requests, verified MCP wording and meaningful actions. (FR-004, FR-009)
-- [ ] T009 [US3] Implement question surface and separate MCP integration information using localized, honest copy. (FR-004)
-- [ ] T010 [US4] Add localized compact visual journey introduction and test honest presentation without fabricated milestones or nonfunctional controls. Omit unapproved contact actions. (FR-005, FR-009)
+- [x] T008 [US3] Test explicitly unavailable chat, absence of question submission/network requests, verified MCP wording and meaningful actions. (FR-004, FR-009)
+- [x] T009 [US3] Implement question surface and separate MCP integration information using localized, honest copy. (FR-004)
+- [x] T010 [US4] Add localized compact visual journey introduction and test honest presentation without fabricated milestones or nonfunctional controls. Omit unapproved contact actions. (FR-005, FR-009)
 
 ## Phase 5 — Quality and acceptance
 

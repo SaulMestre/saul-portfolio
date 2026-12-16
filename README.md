@@ -4,16 +4,16 @@ A personal software engineering portfolio that presents real projects, technical
 
 ## Current status
 
-Early development. The bootstrap, the public project catalog and the first MCP app are implemented; the public website is not launched yet and its hosting is still undecided.
+Early development. The localized creative public frontend, public project catalog and first MCP app are implemented; the public website is not launched yet and its hosting is still undecided.
 
 | Area | State |
 | --- | --- |
-| Web shell (Next.js) | Implemented. Spanish and English routes, light/dark themes, design-system showcase. Deliberately `noindex`. |
-| Chat-first home | Implemented. Static, disabled question entry plus a featured-projects section loaded from the backend. No conversational engine yet. |
+| Web shell (Next.js) | Implemented. Spanish and English routes, light/dark/system themes, illustrated hero, project grid and design-system showcase. Deliberately `noindex`. |
+| Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and a journey introduction. No conversational engine yet. |
 | Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
 | MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
 | Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL. Public search/fetch, semantic retrieval and the integrated assistant are not active. |
-| Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default and limited to local/loopback use; fresh MFA and the hosted admin proxy (spec 008) are still pending. |
+| Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default. Fresh MFA and hosted admin proxy are implemented; hosted activation is separately gated. |
 
 Not implemented yet: the integrated web assistant, the illustrated timeline, the professional profile pages and a production deployment of the website.
 

@@ -9,6 +9,19 @@ export function isLocale(value: string): value is Locale {
 type Messages = {
   heading: string;
   homeHeading: string;
+  heroGreeting: string;
+  heroStatement: string;
+  heroDescription: string;
+  exploreProjects: string;
+  projectsNavigation: string;
+  storyHeading: string;
+  storyDescription: string;
+  aiHeading: string;
+  aiDescription: string;
+  aiChatGptStatus: string;
+  aiClaudeStatus: string;
+  assistantLabel: string;
+  questionExamples: readonly string[];
   questionLabel: string;
   questionUnavailable: string;
   featuredProjectsHeading: string;
@@ -136,6 +149,26 @@ export const messages = {
   es: {
     heading: "Portfolio en desarrollo",
     homeHeading: "Pregúntame",
+    heroGreeting: "Hola, soy Saül.",
+    heroStatement: "Construyo ideas.",
+    heroDescription:
+      "Desarrollo software, diseño arquitecturas y exploro cómo la inteligencia artificial puede resolver problemas reales.",
+    exploreProjects: "Explorar proyectos",
+    projectsNavigation: "Proyectos",
+    storyHeading: "Mi historia",
+    storyDescription:
+      "Un recorrido ilustrado por mi historia profesional. Próximamente podrás explorar sus capítulos.",
+    aiHeading: "Conecta con tu IA",
+    aiDescription:
+      "Explora el concepto de este portfolio desde asistentes compatibles gracias a MCP, un estándar para conectar aplicaciones con IA.",
+    aiChatGptStatus: "ChatGPT · Vista previa verificada",
+    aiClaudeStatus: "Claude · Verificación pendiente",
+    assistantLabel: "Conoce a Saül",
+    questionExamples: [
+      "¿Qué proyectos has creado?",
+      "¿Qué tecnologías utilizas?",
+      "¿Cómo trabajas con IA?",
+    ],
     questionLabel: "¿Qué quieres saber sobre mí?",
     questionUnavailable: "El asistente todavía no está disponible.",
     featuredProjectsHeading: "Proyectos destacados",
@@ -265,6 +298,26 @@ export const messages = {
   en: {
     heading: "Portfolio in development",
     homeHeading: "Ask me",
+    heroGreeting: "Hi, I’m Saül.",
+    heroStatement: "I build ideas.",
+    heroDescription:
+      "I develop software, design architectures and explore how artificial intelligence can solve real problems.",
+    exploreProjects: "Explore projects",
+    projectsNavigation: "Projects",
+    storyHeading: "My story",
+    storyDescription:
+      "An illustrated journey through my professional story. Its chapters will be available in a future release.",
+    aiHeading: "Connect with your AI",
+    aiDescription:
+      "Explore the portfolio concept through compatible assistants with MCP, a standard for connecting applications to AI.",
+    aiChatGptStatus: "ChatGPT · Preview verified",
+    aiClaudeStatus: "Claude · Verification pending",
+    assistantLabel: "Meet Saül",
+    questionExamples: [
+      "What have you built?",
+      "Which technologies do you use?",
+      "How do you work with AI?",
+    ],
     questionLabel: "What would you like to know about me?",
     questionUnavailable: "The assistant is not available yet.",
     featuredProjectsHeading: "Featured projects",

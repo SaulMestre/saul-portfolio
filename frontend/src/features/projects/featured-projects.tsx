@@ -10,8 +10,8 @@ export function FeaturedProjects({ locale, projects }: FeaturedProjectsProps) {
   const copy = messages[locale];
 
   return (
-    <section aria-labelledby="featured-projects-heading">
-      <h2 id="featured-projects-heading" className="text-2xl font-semibold">
+    <section id="projects" aria-labelledby="featured-projects-heading">
+      <h2 id="featured-projects-heading" className="text-3xl font-semibold">
         {copy.featuredProjectsHeading}
       </h2>
       {projects === null ? (
@@ -19,9 +19,12 @@ export function FeaturedProjects({ locale, projects }: FeaturedProjectsProps) {
       ) : projects.length === 0 ? (
         <p className="mt-4 text-ink-muted">{copy.featuredProjectsEmpty}</p>
       ) : (
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2" role="list">
+        <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" role="list">
           {projects.map((project) => (
-            <li key={project.id}>
+            <li key={project.id} className="portfolio-project">
+              <div className="portfolio-project-art" aria-hidden="true">
+                <span>&lt;/&gt;</span>
+              </div>
               <ProjectCard project={project} />
             </li>
           ))}

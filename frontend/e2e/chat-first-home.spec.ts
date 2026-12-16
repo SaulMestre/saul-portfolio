@@ -3,15 +3,21 @@ import { expect, test } from "@playwright/test";
 const locales = [
   {
     path: "es",
-    heading: "Pregúntame",
+    heading: "Hola, soy Saül. Construyo ideas.",
+    ask: "Pregúntame",
     projects: "Proyectos destacados",
-    unavailable: "Los proyectos no están disponibles en este momento.",
+    linked: "Proyecto de prueba",
+    unlinked: "Proyecto sin enlace",
+    unavailable: "El asistente todavía no está disponible.",
   },
   {
     path: "en",
-    heading: "Ask me",
+    heading: "Hi, I’m Saül. I build ideas.",
+    ask: "Ask me",
     projects: "Featured projects",
-    unavailable: "Projects are currently unavailable.",
+    linked: "Test project",
+    unlinked: "Unlinked project",
+    unavailable: "The assistant is not available yet.",
   },
 ] as const;
 
@@ -29,7 +35,16 @@ for (const locale of locales) {
       await expect(question).toHaveValue("");
       await expect(main.locator("form")).toHaveCount(0);
       await expect(main.getByRole("button")).toHaveCount(0);
-      await expect(main.getByRole("link")).toHaveCount(0);
+      await expect(main.getByRole("link")).toHaveCount(3);
+      await expect(main.getByRole("link", { name: locale.linked })).toHaveAttribute(
+        "href",
+        "https://example.com/portfolio-test",
+      );
+      await expect(main.getByRole("heading", { name: locale.unlinked })).toBeVisible();
+      await expect(main.getByRole("link", { name: locale.unlinked })).toHaveCount(0);
+      await expect(main.getByRole("link", { name: locale.ask })).toHaveAttribute("href", "#ask");
+      await main.getByRole("link", { name: locale.ask }).click();
+      await expect(page).toHaveURL(/#ask$/);
       await expect(main.getByText(locale.unavailable)).toBeVisible();
 
       for (const width of [320, 768, 1440]) {
@@ -37,10 +52,11 @@ for (const locale of locales) {
         await expect(heading).toBeVisible();
         await expect(question).toBeVisible();
         await expect(projects).toBeVisible();
-        const positions = await main
-          .locator("h1, textarea, h2")
-          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
-        expect(positions).toHaveLength(3);
+        const positions = await Promise.all(
+          [heading, question, projects].map((locator) =>
+            locator.evaluate((node) => node.getBoundingClientRect().top),
+          ),
+        );
         expect(positions[0]).toBeLessThan(positions[1]);
         expect(positions[1]).toBeLessThan(positions[2]);
         expect(

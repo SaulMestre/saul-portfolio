@@ -12,7 +12,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
 
   const projects = await loadPublicProjects(locale, process.env.PORTFOLIO_API_URL);
   return (
-    <SiteLayout locale={locale}>
+    <SiteLayout locale={locale} portfolioHome>
       <PortfolioShell locale={locale} projects={projects} />
     </SiteLayout>
   );

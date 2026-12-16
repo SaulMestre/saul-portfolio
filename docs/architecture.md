@@ -39,9 +39,11 @@ primitives use common tokens. Localization resources start with Spanish and
 English infrastructure; do not publish unreviewed translations. Server data,
 URL state and transient UI state have distinct owners.
 
-The localized home now composes a static conversational entry and featured-project
-section. The entry is disabled and does not collect questions; project cards accept
+The localized home now composes an original illustrated hero, static conversational entry,
+visual featured-project grid, MCP preview information and a compact journey introduction (feature 009).
+The full timeline and contact destinations remain subject to owner approval. The entry is disabled and does not collect questions; project cards accept
 approved presentation data without host or routing dependencies. The home fetches the approved catalog from the backend using server-side, bounded request-time rendering; missing configuration or failure is distinct from an empty catalog. The conversational engine remains unavailable. Feature 005 records MCP verification.
+The web-only visual project wrapper does not change the shared host-neutral project card or backend contract.
 
 ## Backend
 
