@@ -398,6 +398,27 @@ public sealed class AdminPersistenceTests
             restartedStore.CreateChallengeAsync(Challenge(owner, 1, now.AddSeconds(4)), CancellationToken.None));
     }
 
+    [Fact]
+    public async Task CorrectCodeIsRejectedAtTheExactChallengeExpiryBoundary()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresAdminMfaStore(source);
+        var owner = Random.Shared.NextInt64(1, long.MaxValue);
+        var now = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var expiring = Challenge(owner, 1, now);
+        await store.CreateChallengeAsync(expiring, CancellationToken.None);
+        var attempt = new AdminMfaAttempt(expiring.ChallengeKeyHash, owner, 1, expiring.ExpiresAt, 42);
+
+        var expired = await store.CompleteAttemptAsync(attempt, CancellationToken.None);
+        Assert.Equal(AdminMfaAttemptStatus.Expired, expired.Status);
+        var fresh = Challenge(owner, 1, expiring.ExpiresAt);
+        await store.CreateChallengeAsync(fresh, CancellationToken.None);
+        var accepted = await store.CompleteAttemptAsync(
+            attempt with { ChallengeKeyHash = fresh.ChallengeKeyHash },
+            CancellationToken.None);
+        Assert.Equal(AdminMfaAttemptStatus.Succeeded, accepted.Status);
+    }
+
     private static async Task InsertIdempotencyAsync(NpgsqlDataSource source, AdminIdempotencyRecord record)
     {
         await using var command = source.CreateCommand("""

@@ -71,14 +71,17 @@ OAuth only when complete loopback configuration is explicitly enabled. It
 provides sign-in, session inspection, logout, idempotent document import and
 revision review through the existing Application workflow, protected
 publication/reindex/retraction operations and a bounded paginated document
-list. Startup never applies migrations. Feature 008 proposes durable publication
+list. Startup never applies migrations. Feature 008 implements durable publication
 history and bounded audit retention, pending/full authentication with an
 independent TOTP challenge, and a narrow same-origin Next.js transport proxy.
+The merged implementation persists a rolling failure window and monotonic MFA
+credential versions, and checks full owner sessions against that durable state.
 The API remains responsible for authorization and proof of MFA. The proxy
 uses a fixed destination and explicit route/method allowlist, forwards only
 approved headers, and authenticates itself to the API. No additional backend
-service or public knowledge exposure is introduced. Hosted activation remains
-blocked pending full verification and separate owner approval.
+service or public knowledge exposure is introduced. The implementation passed locked CI on the merged PR #35 commit. Hosted activation
+remains blocked pending live transport, credential and persistence verification
+and separate owner approval.
 
 ## AI-native interoperability
 

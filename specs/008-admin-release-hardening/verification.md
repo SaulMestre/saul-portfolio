@@ -69,3 +69,34 @@ https://github.com/kspearrin/Otp.NET/blob/master/LICENSE.txt
 https://github.com/kspearrin/Otp.NET/blob/master/src/Otp.NET/Otp.NET.csproj
 The repository already enables NuGetAudit in all mode and treats warnings as
 errors; locked restore on the new head is required for vulnerability evidence.
+
+## Merged implementation evidence and closure (2026-12-16)
+
+PR #35 merged into `main` at `72153b8aa5fb61979bf3ac0c33e412c2e8ff6b89`.
+The prior draft blockers are resolved; the earlier pending/local limitations above
+are historical, not the current CI status. On the exact merged commit:
+
+- Engineering checks: https://github.com/SaulMestre/saul-portfolio/actions/runs/49786956555
+- Secret scanning: https://github.com/SaulMestre/saul-portfolio/actions/runs/49786956545
+- Backend: 165 passed, zero failed/skipped; executable line coverage 90.70%.
+  Locked restore/build, EF model consistency, disposable PostgreSQL migrations,
+  role and transaction tests, real MCP reference host and Docker smoke passed.
+- Frontend: 218 Vitest tests, 43 production browser tests, 2 development browser
+  tests and 1 performance browser test passed. Coverage: statements 87.80%,
+  branches 85.78%, functions 92.14%, lines 91.23%. Formatter, lint, typecheck,
+  production build, accessibility and performance gates all passed.
+- Spec Kit and secret scanning passed. NuGet locked restore completed with
+  NuGetAudit enabled. npm audit reported a pre-existing low-severity transitive
+  development dependency advisory (minimatch GHSA-3924-r96c-gp9w), below the
+  configured high-severity audit gate; track separately without weakening gates.
+
+The closure candidate adds an exact challenge expiry boundary test against the
+real disposable database, requests through every current owner-protected route
+with pending/legacy/rotated sessions and a valid CSRF token, and a frontend
+incorrect-code retry test. Its own locked CI must pass before merge; do not
+claim its new tests executed based solely on the earlier main results.
+
+Feature 008 implementation is complete subject to closure CI. Hosted activation
+remains intentionally unperformed: real OAuth and TOTP, exact HTTPS same-origin
+transport, durable Data Protection keys, grants and backup/recovery require
+separate approval and a real owner smoke test. See [quickstart](quickstart.md).
