@@ -86,6 +86,9 @@ public static class AdminAuthentication
                     : CookieSecurePolicy.SameAsRequest;
                 options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
                 options.SlidingExpiration = true;
+                options.Events.OnValidatePrincipal = context =>
+                    ValidateFullSessionVersionAsync(context, ownerId, adminOptions.Mfa.CredentialVersion);
+
                 options.Events.OnRedirectToLogin = context =>
                 {
                     return AuditDeniedAccessAsync(
@@ -126,6 +129,32 @@ public static class AdminAuthentication
         builder.Services.AddOptions<CookieAuthenticationOptions>(CookieScheme)
             .Configure<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore>(
                 (options, ticketStore) => options.SessionStore = ticketStore);
+    }
+
+    private static async Task ValidateFullSessionVersionAsync(
+        CookieValidatePrincipalContext context,
+        long ownerId,
+        int configuredVersion)
+    {
+        var principal = context.Principal;
+        var ownerClaim = ownerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (principal is null || !principal.HasClaim(ClaimTypes.NameIdentifier, ownerClaim) ||
+            !principal.HasClaim(MfaVerifiedClaim, "true"))
+        {
+            // The owner policy already rejects these tickets without accessing MFA state.
+            return;
+        }
+
+        var services = context.HttpContext.RequestServices;
+        var isCurrent = await services.GetRequiredService<IAdminMfaStore>()
+            .SynchronizeCredentialVersionAsync(
+                ownerId, configuredVersion, services.GetRequiredService<TimeProvider>().GetUtcNow(),
+                context.HttpContext.RequestAborted);
+        if (!isCurrent || !principal.HasClaim(CredentialVersionClaim,
+                configuredVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        {
+            context.RejectPrincipal();
+        }
     }
 
     public static bool HasExpectedBackendOrigin(HttpRequest request, AdminOptions adminOptions)

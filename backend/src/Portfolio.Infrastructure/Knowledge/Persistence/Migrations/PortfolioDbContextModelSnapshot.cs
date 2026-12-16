@@ -200,21 +200,14 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("credential_version");
 
-                b.Property<int>("FailedAttempts")
-                    .HasColumnType("integer")
-                    .HasColumnName("failed_attempts");
-
-                b.Property<DateTimeOffset?>("FailureWindowStartedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("failure_window_started_at");
+                b.PrimitiveCollection<DateTimeOffset[]>("FailureTimestamps")
+                    .IsRequired()
+                    .HasColumnType("timestamp with time zone[]")
+                    .HasColumnName("failure_timestamps");
 
                 b.Property<long?>("LastAcceptedTimeStep")
                     .HasColumnType("bigint")
                     .HasColumnName("last_accepted_time_step");
-
-                b.Property<DateTimeOffset?>("LockedUntil")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("locked_until");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
@@ -225,13 +218,11 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("mfa_owner_state", "administration", t =>
                     {
-                        t.HasCheckConstraint("mfa_owner_state_attempts_check", "failed_attempts BETWEEN 0 AND 5");
-
                         t.HasCheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
 
                         t.HasCheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
 
-                        t.HasCheckConstraint("mfa_owner_state_window_check", "(failed_attempts = 0 AND failure_window_started_at IS NULL AND locked_until IS NULL) OR (failed_attempts > 0 AND failure_window_started_at IS NOT NULL AND (locked_until IS NULL OR locked_until = failure_window_started_at + interval '15 minutes'))");
+                        t.HasCheckConstraint("mfa_owner_state_window_check", "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
                     });
             });
 

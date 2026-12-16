@@ -57,6 +57,19 @@ public sealed class AdminMfaTests
         Assert.Null(store.Attempt?.MatchedTimeStep);
     }
 
+    [Theory]
+    [InlineData(59L, "287082")]
+    [InlineData(1111111109L, "081804")]
+    [InlineData(1111111111L, "050471")]
+    public void TotpVerifierMatchesRfc6238Sha1VectorsTruncatedToSixDigits(long seconds, string code)
+    {
+        // RFC 6238 Appendix B uses the public ASCII test vector 12345678901234567890.
+        var rfcFixture = OtpNet.Base32Encoding.ToString(
+            System.Text.Encoding.ASCII.GetBytes("12345678901234567890"));
+        var verifier = new OtpNetAdminTotpVerifier(rfcFixture);
+        Assert.Equal(seconds / 30, verifier.MatchTimeStep(code, DateTimeOffset.FromUnixTimeSeconds(seconds)));
+    }
+
     [Fact]
     public void TotpVerifierAcceptsOnlyTheBoundedClockWindow()
     {
@@ -81,6 +94,10 @@ public sealed class AdminMfaTests
         public AdminMfaAttempt? Attempt { get; private set; }
         public AdminMfaAttemptResult AttemptResult { get; init; } =
             new(AdminMfaAttemptStatus.InvalidCode);
+
+        public Task<bool> SynchronizeCredentialVersionAsync(
+            long ownerGitHubId, int credentialVersion, DateTimeOffset now,
+            CancellationToken cancellationToken) => Task.FromResult(true);
 
         public Task CreateChallengeAsync(
             AdminMfaChallenge challenge,

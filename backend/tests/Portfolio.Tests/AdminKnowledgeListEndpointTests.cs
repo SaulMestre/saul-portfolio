@@ -145,6 +145,8 @@ public sealed class AdminKnowledgeListEndpointTests
         builder.Services.AddSingleton(availability);
         builder.AddAdminRequestSecurity(options);
         builder.AddAdminAuthentication(options, availability);
+        builder.Services.RemoveAll<IAdminMfaStore>();
+        builder.Services.AddSingleton<IAdminMfaStore, CurrentCredentialMfaStore>();
         builder.Services.RemoveAll<IAdminTicketStore>();
         builder.Services.AddSingleton<FakeAdminTicketStore>();
         builder.Services.AddSingleton<IAdminTicketStore>(

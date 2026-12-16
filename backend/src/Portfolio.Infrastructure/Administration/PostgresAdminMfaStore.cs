@@ -1,6 +1,5 @@
 using System.Data;
 using Npgsql;
-using NpgsqlTypes;
 using Portfolio.Application.Administration;
 
 namespace Portfolio.Infrastructure.Administration;
@@ -20,34 +19,11 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
             IsolationLevel.ReadCommitted,
             cancellationToken);
 
-        await using (var ensureOwner = connection.CreateCommand())
-        {
-            ensureOwner.Transaction = transaction;
-            ensureOwner.CommandText = """
-                INSERT INTO administration.mfa_owner_state
-                    (owner_github_id, credential_version, failed_attempts, updated_at)
-                VALUES (@owner, @version, 0, @now)
-                ON CONFLICT (owner_github_id) DO NOTHING
-                """;
-            ensureOwner.Parameters.AddWithValue("owner", challenge.OwnerGitHubId);
-            ensureOwner.Parameters.AddWithValue("version", challenge.CredentialVersion);
-            ensureOwner.Parameters.AddWithValue("now", challenge.IssuedAt);
-            await ensureOwner.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        var currentVersion = await LockOwnerVersionAsync(
-            connection,
-            transaction,
-            challenge.OwnerGitHubId,
-            cancellationToken);
-        if (currentVersion > challenge.CredentialVersion)
+        if (!await SynchronizeCredentialVersionAsync(
+                connection, transaction, challenge.OwnerGitHubId, challenge.CredentialVersion,
+                challenge.IssuedAt, cancellationToken))
         {
             throw new InvalidOperationException("The configured MFA credential version is stale.");
-        }
-
-        if (currentVersion < challenge.CredentialVersion)
-        {
-            await RotateCredentialAsync(connection, transaction, challenge, cancellationToken);
         }
 
         await using (var insertChallenge = connection.CreateCommand())
@@ -116,32 +92,29 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
                 cancellationToken);
         }
 
-        if (owner.LockedUntil is not null && owner.LockedUntil > attempt.AttemptedAt)
+        var recentFailures = owner.FailureTimestamps
+            .Where(timestamp => timestamp > attempt.AttemptedAt.Subtract(AttemptWindow))
+            .Order()
+            .ToArray();
+        if (recentFailures.Length >= MaximumFailures)
         {
             return await FinishAsync(
                 transaction,
-                new AdminMfaAttemptResult(AdminMfaAttemptStatus.Locked, owner.LockedUntil),
+                new AdminMfaAttemptResult(AdminMfaAttemptStatus.Locked, recentFailures[0].Add(AttemptWindow)),
                 cancellationToken);
         }
 
-        if (attempt.MatchedTimeStep is null)
+        var failedStatus = attempt.MatchedTimeStep is null
+            ? AdminMfaAttemptStatus.InvalidCode
+            : owner.LastAcceptedTimeStep is not null && attempt.MatchedTimeStep <= owner.LastAcceptedTimeStep
+                ? AdminMfaAttemptStatus.Replayed
+                : (AdminMfaAttemptStatus?)null;
+        if (failedStatus is not null)
         {
             var failure = await RecordFailureAsync(
-                connection,
-                transaction,
-                owner,
-                attempt.AttemptedAt,
-                cancellationToken);
+                connection, transaction, owner.OwnerGitHubId, recentFailures, attempt.AttemptedAt,
+                failedStatus.Value, cancellationToken);
             return await FinishAsync(transaction, failure, cancellationToken);
-        }
-
-        if (owner.LastAcceptedTimeStep is not null &&
-            attempt.MatchedTimeStep <= owner.LastAcceptedTimeStep)
-        {
-            return await FinishAsync(
-                transaction,
-                new AdminMfaAttemptResult(AdminMfaAttemptStatus.Replayed),
-                cancellationToken);
         }
 
         await AcceptAsync(connection, transaction, attempt, cancellationToken);
@@ -151,23 +124,58 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
             cancellationToken);
     }
 
-    private static async Task<int> LockOwnerVersionAsync(
+    public async Task<bool> SynchronizeCredentialVersionAsync(
+        long ownerGitHubId,
+        int credentialVersion,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(
+            IsolationLevel.ReadCommitted, cancellationToken);
+        var isCurrent = await SynchronizeCredentialVersionAsync(
+            connection, transaction, ownerGitHubId, credentialVersion, now, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return isCurrent;
+    }
+
+    private static async Task<bool> SynchronizeCredentialVersionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         long ownerGitHubId,
+        int credentialVersion,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            SELECT credential_version
-            FROM administration.mfa_owner_state
-            WHERE owner_github_id = @owner
-            FOR UPDATE
-            """;
-        command.Parameters.AddWithValue("owner", ownerGitHubId);
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken),
-            System.Globalization.CultureInfo.InvariantCulture);
+        await using (var ensureOwner = connection.CreateCommand())
+        {
+            ensureOwner.Transaction = transaction;
+            ensureOwner.CommandText = """
+                INSERT INTO administration.mfa_owner_state
+                    (owner_github_id, credential_version, failure_timestamps, updated_at)
+                VALUES (@owner, @version, ARRAY[]::timestamptz[], @now)
+                ON CONFLICT (owner_github_id) DO NOTHING
+                """;
+            ensureOwner.Parameters.AddWithValue("owner", ownerGitHubId);
+            ensureOwner.Parameters.AddWithValue("version", credentialVersion);
+            ensureOwner.Parameters.AddWithValue("now", now);
+            await ensureOwner.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var owner = await LockOwnerAsync(connection, transaction, ownerGitHubId, cancellationToken)
+            ?? throw new InvalidOperationException("The MFA owner state could not be loaded.");
+        if (owner.CredentialVersion > credentialVersion)
+        {
+            return false;
+        }
+
+        if (owner.CredentialVersion < credentialVersion)
+        {
+            await RotateCredentialAsync(
+                connection, transaction, ownerGitHubId, credentialVersion, now, cancellationToken);
+        }
+
+        return true;
     }
 
     private static async Task<OwnerState?> LockOwnerAsync(
@@ -179,8 +187,7 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            SELECT credential_version, last_accepted_time_step, failed_attempts,
-                   failure_window_started_at, locked_until
+            SELECT credential_version, last_accepted_time_step, failure_timestamps
             FROM administration.mfa_owner_state
             WHERE owner_github_id = @owner
             FOR UPDATE
@@ -196,9 +203,7 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
             ownerGitHubId,
             reader.GetInt32(0),
             reader.IsDBNull(1) ? null : reader.GetInt64(1),
-            reader.GetInt32(2),
-            reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
-            reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4));
+            reader.GetFieldValue<DateTimeOffset[]>(2));
     }
 
     private static async Task<ChallengeState?> LockChallengeAsync(
@@ -232,7 +237,9 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
     private static async Task RotateCredentialAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        AdminMfaChallenge challenge,
+        long ownerGitHubId,
+        int credentialVersion,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
@@ -241,58 +248,44 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
             UPDATE administration.mfa_owner_state
             SET credential_version = @version,
                 last_accepted_time_step = NULL,
-                failed_attempts = 0,
-                failure_window_started_at = NULL,
-                locked_until = NULL,
+                failure_timestamps = ARRAY[]::timestamptz[],
                 updated_at = @now
             WHERE owner_github_id = @owner;
             UPDATE administration.mfa_challenges
-            SET consumed_at = COALESCE(consumed_at, @now)
+            SET consumed_at = COALESCE(consumed_at, GREATEST(issued_at, @now))
             WHERE owner_github_id = @owner;
             """;
-        command.Parameters.AddWithValue("version", challenge.CredentialVersion);
-        command.Parameters.AddWithValue("now", challenge.IssuedAt);
-        command.Parameters.AddWithValue("owner", challenge.OwnerGitHubId);
+        command.Parameters.AddWithValue("version", credentialVersion);
+        command.Parameters.AddWithValue("now", now);
+        command.Parameters.AddWithValue("owner", ownerGitHubId);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<AdminMfaAttemptResult> RecordFailureAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
-        OwnerState owner,
+        long ownerGitHubId,
+        DateTimeOffset[] recentFailures,
         DateTimeOffset now,
+        AdminMfaAttemptStatus failedStatus,
         CancellationToken cancellationToken)
     {
-        var startsNewWindow = owner.FailureWindowStartedAt is null ||
-            owner.FailureWindowStartedAt <= now.Subtract(AttemptWindow);
-        var windowStartedAt = startsNewWindow ? now : owner.FailureWindowStartedAt!.Value;
-        var failedAttempts = startsNewWindow ? 1 : owner.FailedAttempts + 1;
-        var lockedUntil = failedAttempts >= MaximumFailures
-            ? windowStartedAt.Add(AttemptWindow)
-            : (DateTimeOffset?)null;
-
+        var failures = recentFailures.Append(now).Order().ToArray();
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             UPDATE administration.mfa_owner_state
-            SET failed_attempts = @attempts,
-                failure_window_started_at = @window_started,
-                locked_until = @locked_until,
+            SET failure_timestamps = @failures,
                 updated_at = @now
             WHERE owner_github_id = @owner
             """;
-        command.Parameters.AddWithValue("attempts", failedAttempts);
-        command.Parameters.AddWithValue("window_started", windowStartedAt);
-        command.Parameters.Add(new NpgsqlParameter("locked_until", NpgsqlDbType.TimestampTz)
-        {
-            Value = lockedUntil is null ? DBNull.Value : lockedUntil.Value
-        });
+        command.Parameters.AddWithValue("failures", failures);
         command.Parameters.AddWithValue("now", now);
-        command.Parameters.AddWithValue("owner", owner.OwnerGitHubId);
+        command.Parameters.AddWithValue("owner", ownerGitHubId);
         await command.ExecuteNonQueryAsync(cancellationToken);
-        return lockedUntil is null
-            ? new AdminMfaAttemptResult(AdminMfaAttemptStatus.InvalidCode)
-            : new AdminMfaAttemptResult(AdminMfaAttemptStatus.Locked, lockedUntil);
+        return failures.Length >= MaximumFailures
+            ? new AdminMfaAttemptResult(AdminMfaAttemptStatus.Locked, failures[0].Add(AttemptWindow))
+            : new AdminMfaAttemptResult(failedStatus);
     }
 
     private static async Task AcceptAsync(
@@ -309,9 +302,6 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
             WHERE challenge_key_hash = @hash;
             UPDATE administration.mfa_owner_state
             SET last_accepted_time_step = @time_step,
-                failed_attempts = 0,
-                failure_window_started_at = NULL,
-                locked_until = NULL,
                 updated_at = @now
             WHERE owner_github_id = @owner;
             """;
@@ -335,9 +325,7 @@ public sealed class PostgresAdminMfaStore(NpgsqlDataSource dataSource) : IAdminM
         long OwnerGitHubId,
         int CredentialVersion,
         long? LastAcceptedTimeStep,
-        int FailedAttempts,
-        DateTimeOffset? FailureWindowStartedAt,
-        DateTimeOffset? LockedUntil);
+        DateTimeOffset[] FailureTimestamps);
 
     private sealed record ChallengeState(
         long OwnerGitHubId,

@@ -211,5 +211,16 @@ and access isolation using disposable PostgreSQL first. Keep the authenticator
 seed in server-side secret storage. For loss or compromise, disable
 administration, generate a new seed, increment the credential version,
 invalidate previous sessions, and validate fresh enrollment out of band.
-Never downgrade the credential version or provide a public reset bypass.
+The version is a monotonic database watermark. A newer configured version is
+committed on challenge issuance or validation of a full owner session (even
+when that session is rejected). An older configuration cannot lower it.
+Before completing rotation or rolling back application configuration, confirm
+the new version has been committed by a fresh owner sign-in or a subsequent
+request with the old full session, and verify an old cookie is rejected.
+If persistence is unavailable, keep administration disabled; configuration
+changes alone cannot prove durable revocation. Never restore an old MFA
+database snapshot or downgrade the credential version; no public reset bypass.
+The failure window stores at most five individual timestamps per owner;
+each failure expires separately after 15 minutes, including across restart
+and successful sign-in. A credential rotation clears old-version attempts.
 The hosted release gate remains closed until this procedure is verified.

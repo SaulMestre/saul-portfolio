@@ -156,21 +156,15 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         {
             t.HasCheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
             t.HasCheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
-            t.HasCheckConstraint("mfa_owner_state_attempts_check", "failed_attempts BETWEEN 0 AND 5");
             t.HasCheckConstraint("mfa_owner_state_window_check",
-                "(failed_attempts = 0 AND failure_window_started_at IS NULL AND locked_until IS NULL) " +
-                "OR (failed_attempts > 0 AND failure_window_started_at IS NOT NULL " +
-                "AND (locked_until IS NULL OR locked_until = failure_window_started_at + interval '15 minutes'))");
+                "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
         });
         mfaOwners.HasKey(x => x.OwnerGitHubId).HasName("mfa_owner_state_pkey");
         mfaOwners.Property(x => x.OwnerGitHubId).HasColumnName("owner_github_id").ValueGeneratedNever();
         mfaOwners.Property(x => x.CredentialVersion).HasColumnName("credential_version");
         mfaOwners.Property(x => x.LastAcceptedTimeStep).HasColumnName("last_accepted_time_step");
-        mfaOwners.Property(x => x.FailedAttempts).HasColumnName("failed_attempts");
-        mfaOwners.Property(x => x.FailureWindowStartedAt).HasColumnName("failure_window_started_at")
-            .HasColumnType("timestamp with time zone");
-        mfaOwners.Property(x => x.LockedUntil).HasColumnName("locked_until")
-            .HasColumnType("timestamp with time zone");
+        mfaOwners.Property(x => x.FailureTimestamps).HasColumnName("failure_timestamps")
+            .HasColumnType("timestamp with time zone[]").IsRequired();
         mfaOwners.Property(x => x.UpdatedAt).HasColumnName("updated_at")
             .HasColumnType("timestamp with time zone");
 

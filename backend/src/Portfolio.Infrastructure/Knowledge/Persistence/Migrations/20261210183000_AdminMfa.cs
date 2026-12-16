@@ -20,20 +20,17 @@ public partial class AdminMfa : Migration
                 owner_github_id = table.Column<long>(type: "bigint", nullable: false),
                 credential_version = table.Column<int>(type: "integer", nullable: false),
                 last_accepted_time_step = table.Column<long>(type: "bigint", nullable: true),
-                failed_attempts = table.Column<int>(type: "integer", nullable: false),
-                failure_window_started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                locked_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                failure_timestamps = table.Column<DateTimeOffset[]>(type: "timestamp with time zone[]", nullable: false),
                 updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
                 table.PrimaryKey("mfa_owner_state_pkey", x => x.owner_github_id);
-                table.CheckConstraint("mfa_owner_state_attempts_check", "failed_attempts BETWEEN 0 AND 5");
                 table.CheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
                 table.CheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
                 table.CheckConstraint(
                     "mfa_owner_state_window_check",
-                    "(failed_attempts = 0 AND failure_window_started_at IS NULL AND locked_until IS NULL) OR (failed_attempts > 0 AND failure_window_started_at IS NOT NULL AND (locked_until IS NULL OR locked_until = failure_window_started_at + interval '15 minutes'))");
+                    "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
             });
 
         migrationBuilder.CreateTable(

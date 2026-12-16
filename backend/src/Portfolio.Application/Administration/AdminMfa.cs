@@ -38,6 +38,12 @@ public sealed record IssuedAdminMfaChallenge(
 
 public interface IAdminMfaStore
 {
+    Task<bool> SynchronizeCredentialVersionAsync(
+        long ownerGitHubId,
+        int credentialVersion,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
     Task CreateChallengeAsync(AdminMfaChallenge challenge, CancellationToken cancellationToken);
 
     Task<AdminMfaAttemptResult> CompleteAttemptAsync(

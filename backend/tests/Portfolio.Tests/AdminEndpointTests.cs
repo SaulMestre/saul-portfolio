@@ -256,6 +256,41 @@ public sealed class AdminEndpointTests
     }
 
     [Fact]
+    public async Task FullSessionCannotBeReusedAfterPersistedVersionAdvances()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/123456");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var before = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        before.Headers.Add("Cookie", sessionCookie);
+        using var accepted = await client.SendAsync(before);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+
+        // Simulate a newer instance committing rotation, while this instance still has version 1.
+        app.Services.GetRequiredService<FakeAdminMfaStore>().CurrentVersion = 2;
+        using var after = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        after.Headers.Add("Cookie", sessionCookie);
+        using var rejected = await client.SendAsync(after);
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task OlderFullSessionTriggersDurableRotationButCannotAuthenticate()
+    {
+        await using var app = await StartTestApp(configuredVersion: 2);
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in/123456");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        request.Headers.Add("Cookie", sessionCookie);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(2, app.Services.GetRequiredService<FakeAdminMfaStore>().CurrentVersion);
+    }
+
+    [Fact]
     public async Task SessionResponseContainsOnlySafeIdentityAndAntiforgeryData()
     {
         await using var app = await StartTestApp();
@@ -347,9 +382,14 @@ public sealed class AdminEndpointTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private static async Task<WebApplication> StartTestApp(HttpClient? providerClient = null)
+    private static async Task<WebApplication> StartTestApp(
+        HttpClient? providerClient = null, int configuredVersion = 1)
     {
-        var options = CreateAdminOptions();
+        var originalOptions = CreateAdminOptions();
+        var options = originalOptions with
+        {
+            Mfa = originalOptions.Mfa with { CredentialVersion = configuredVersion }
+        };
         var availability = options.GetAvailability();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -367,7 +407,8 @@ public sealed class AdminEndpointTests
         builder.Services.AddSingleton<IAdminAuditStore>(
             services => services.GetRequiredService<FakeAdminAuditStore>());
         builder.Services.RemoveAll<IAdminMfaStore>();
-        builder.Services.AddSingleton<IAdminMfaStore, FakeAdminMfaStore>();
+        builder.Services.AddSingleton<FakeAdminMfaStore>();
+        builder.Services.AddSingleton<IAdminMfaStore>(services => services.GetRequiredService<FakeAdminMfaStore>());
         if (providerClient is not null)
         {
             builder.Services.PostConfigure<OAuthOptions>(
@@ -527,6 +568,21 @@ public sealed class AdminEndpointTests
 
     private sealed class FakeAdminMfaStore : IAdminMfaStore
     {
+        public int CurrentVersion { get; set; } = 1;
+
+        public Task<bool> SynchronizeCredentialVersionAsync(
+            long ownerGitHubId, int credentialVersion, DateTimeOffset now,
+            CancellationToken cancellationToken)
+        {
+            if (credentialVersion < CurrentVersion)
+            {
+                return Task.FromResult(false);
+            }
+
+            CurrentVersion = credentialVersion;
+            return Task.FromResult(true);
+        }
+
         public Task CreateChallengeAsync(
             AdminMfaChallenge challenge,
             CancellationToken cancellationToken) => Task.CompletedTask;

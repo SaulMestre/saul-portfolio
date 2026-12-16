@@ -25,9 +25,7 @@ public sealed class MfaOwnerStateRow
     public long OwnerGitHubId { get; set; }
     public int CredentialVersion { get; set; }
     public long? LastAcceptedTimeStep { get; set; }
-    public int FailedAttempts { get; set; }
-    public DateTimeOffset? FailureWindowStartedAt { get; set; }
-    public DateTimeOffset? LockedUntil { get; set; }
+    public DateTimeOffset[] FailureTimestamps { get; set; } = [];
     public DateTimeOffset UpdatedAt { get; set; }
 }
 

@@ -46,3 +46,26 @@ persisted state after configuration rollback, including full sessions.
 Do not enable hosted administration until these gaps are resolved and the
 owner accepts the independently verified release gate. No hosted resources,
 credentials, grants or migrations were changed.
+
+## MFA rolling-window and credential-version follow-up
+
+Copilot's backend restore/startup fix is preserved. Its engineering and
+secret-scanning runs 49781291551 and 49781291534 succeeded on
+`929b71d1cb7101eb33807337ba7269eebf021442`; that evidence predates this follow-up.
+The unactivated MFA migration now stores a bounded array of individual failure
+timestamps, pruning by the exact rolling boundary rather than a fixed counter.
+Replayed codes count as failures; successful MFA does not erase recent failures.
+Full owner cookies now synchronize with and validate against the monotonic
+database credential version before authorization. Challenge issuance shares
+the same version operation, and pending verification checks the persisted version.
+New regression tests cover restart, boundaries, concurrency, rotating without
+a new challenge, and stale full sessions. No hosted database changes.
+The .NET SDK and Docker are unavailable locally; the new tests and migration
+model must be verified by locked CI before this draft is marked ready.
+
+Dependency review: Otp.NET 1.4.1 is pinned; upstream package project declares
+LICENSE.txt (MIT) and includes it in the package:
+https://github.com/kspearrin/Otp.NET/blob/master/LICENSE.txt
+https://github.com/kspearrin/Otp.NET/blob/master/src/Otp.NET/Otp.NET.csproj
+The repository already enables NuGetAudit in all mode and treats warnings as
+errors; locked restore on the new head is required for vulnerability evidence.
