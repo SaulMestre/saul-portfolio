@@ -66,22 +66,28 @@ public sealed class ConversationSessionStoreTests
     }
 
     [Fact]
-    public async Task CapacityEvictsLeastRecentlyUsedIdleSessionAndEvictedIdsExpire()
+    public async Task FiveLiveSessionsRejectSixthWithoutEvictionUntilIdleExpiry()
     {
-        var harness = new ConversationHarness(sessionCapacity: 2);
+        var harness = new ConversationHarness();
         harness.Retriever.Items.Add(ScriptedEvidenceRetriever.Item());
-        var first = (await harness.AskAsync()).ConversationId;
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        var second = (await harness.AskAsync()).ConversationId;
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        await harness.AskAsync(conversationId: first);
-        harness.Clock.Advance(TimeSpan.FromSeconds(1));
+        var ids = new List<Guid>();
+        for (var index = 0; index < 5; index++)
+        {
+            ids.Add((await harness.AskAsync()).ConversationId!.Value);
+        }
 
-        var third = (await harness.AskAsync()).ConversationId;
+        var busy = await harness.AskAsync();
+        Assert.Equal(AssistantOutcome.Busy, busy.Outcome);
+        Assert.Null(busy.ConversationId);
+        Assert.Equal(5, harness.Provider.Calls);
 
-        Assert.NotNull(third);
-        Assert.Equal(AssistantOutcome.ExpiredSession, (await harness.AskAsync(conversationId: second)).Outcome);
-        Assert.Equal(AssistantOutcome.Supported, (await harness.AskAsync(conversationId: first)).Outcome);
+        harness.Clock.Advance(TimeSpan.FromMinutes(19));
+        Assert.Equal(AssistantOutcome.Supported, (await harness.AskAsync(conversationId: ids[0])).Outcome);
+        harness.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(AssistantOutcome.Supported, (await harness.AskAsync()).Outcome);
+        Assert.Equal(AssistantOutcome.ExpiredSession, (await harness.AskAsync(conversationId: ids[1])).Outcome);
+        Assert.Equal(AssistantOutcome.Supported, (await harness.AskAsync(conversationId: ids[0])).Outcome);
     }
 
     [Fact]

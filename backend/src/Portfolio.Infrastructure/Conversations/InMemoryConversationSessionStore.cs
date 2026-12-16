@@ -2,48 +2,64 @@ using Portfolio.Application.Conversations;
 
 namespace Portfolio.Infrastructure.Conversations;
 
-/// <summary>Process-local, bounded session store. Nothing is persisted.</summary>
+/// <summary>Process-local session admission. Live sessions are never evicted to admit visitors.</summary>
 public sealed class InMemoryConversationSessionStore(
     TimeProvider clock,
     ConversationRuntimeOptions options,
-    int capacity = ConversationLimits.MaximumSessions) : IConversationSessionStore
+    int? capacity = null) : IConversationSessionStore
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, ConversationSession> _sessions = [];
+    private readonly HashSet<Guid> _resetPending = [];
 
-    public ConversationSession? Create()
+    public (ConversationSession? Session, AssistantOutcome? Failure) Begin(Guid? conversationId)
     {
         lock (_lock)
         {
             var now = clock.GetUtcNow();
             RemoveExpired(now);
-            if (_sessions.Count >= capacity && !EvictLeastRecentlyUsedIdle())
+
+            ConversationSession session;
+            if (conversationId is { } id)
             {
-                return null;
+                if (_resetPending.Contains(id) || !_sessions.TryGetValue(id, out var existing))
+                {
+                    return (null, AssistantOutcome.ExpiredSession);
+                }
+
+                session = existing;
+            }
+            else
+            {
+                if (_sessions.Count >= (capacity ?? options.MaximumConcurrentConversations))
+                {
+                    return (null, AssistantOutcome.Busy);
+                }
+
+                session = new ConversationSession(Guid.NewGuid(), now);
+                _sessions.Add(session.ConversationId, session);
             }
 
-            var session = new ConversationSession(Guid.NewGuid(), now);
-            _sessions.Add(session.ConversationId, session);
-            return session;
+            if (!session.TryEnterGeneration())
+            {
+                return (null, AssistantOutcome.RequestInProgress);
+            }
+
+            session.Touch(now);
+            return (session, null);
         }
     }
 
-    public ConversationSession? Find(Guid conversationId)
+    public void Finish(ConversationSession session, bool discard)
     {
         lock (_lock)
         {
-            if (!_sessions.TryGetValue(conversationId, out var session))
+            session.Touch(clock.GetUtcNow());
+            session.ExitGeneration();
+            if (_resetPending.Remove(session.ConversationId) || discard)
             {
-                return null;
+                _sessions.Remove(session.ConversationId);
             }
-
-            if (IsExpired(session, clock.GetUtcNow()))
-            {
-                _sessions.Remove(conversationId);
-                return null;
-            }
-
-            return session;
         }
     }
 
@@ -51,27 +67,23 @@ public sealed class InMemoryConversationSessionStore(
     {
         lock (_lock)
         {
+            if (_sessions.TryGetValue(conversationId, out var session) && session.IsGenerating)
+            {
+                // Invalidate immediately but retain the slot until the outstanding request exits.
+                _resetPending.Add(conversationId);
+                return;
+            }
+
             _sessions.Remove(conversationId);
         }
     }
 
-    private bool IsExpired(ConversationSession session, DateTimeOffset now) =>
-        !session.IsGenerating && now - session.LastActivityAt >= options.SessionIdleTimeout;
-
     private void RemoveExpired(DateTimeOffset now)
     {
-        foreach (var session in _sessions.Values.Where(session => IsExpired(session, now)).ToArray())
+        foreach (var session in _sessions.Values.Where(session =>
+            !session.IsGenerating && now - session.LastActivityAt >= options.SessionIdleTimeout).ToArray())
         {
             _sessions.Remove(session.ConversationId);
         }
-    }
-
-    private bool EvictLeastRecentlyUsedIdle()
-    {
-        var candidate = _sessions.Values
-            .Where(session => !session.IsGenerating)
-            .OrderBy(session => session.LastActivityAt)
-            .FirstOrDefault();
-        return candidate is not null && _sessions.Remove(candidate.ConversationId);
     }
 }

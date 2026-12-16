@@ -131,11 +131,11 @@ public sealed class ConversationSession(Guid conversationId, DateTimeOffset crea
 
 public interface IConversationSessionStore
 {
-    /// <summary>Creates a session, or returns null when capacity is exhausted by active sessions.</summary>
-    ConversationSession? Create();
+    /// <summary>Atomically reserves an existing or new live session for a request.</summary>
+    (ConversationSession? Session, AssistantOutcome? Failure) Begin(Guid? conversationId);
 
-    /// <summary>Returns a live session or null when it is unknown, expired, evicted or reset.</summary>
-    ConversationSession? Find(Guid conversationId);
+    /// <summary>Releases the reservation and discards failed initial or reset sessions.</summary>
+    void Finish(ConversationSession session, bool discard);
 
     void Remove(Guid conversationId);
 }

@@ -53,8 +53,11 @@ public sealed class ConversationAdmissionTests
         Assert.Null(busy.ConversationId);
         Assert.Equal(0, harness.Admission.Available);
         gate.SetResult();
-        Assert.All(await Task.WhenAll(running), response => Assert.Equal(AssistantOutcome.Supported, response.Outcome));
+        var completed = await Task.WhenAll(running);
+        Assert.All(completed, response => Assert.Equal(AssistantOutcome.Supported, response.Outcome));
         Assert.Equal(2, harness.Admission.Available);
+        Assert.Equal(AssistantOutcome.Busy, (await harness.AskAsync()).Outcome);
+        await harness.Service.ResetAsync(completed[0].ConversationId!.Value, default);
         Assert.Equal(AssistantOutcome.Supported, (await harness.AskAsync()).Outcome);
     }
 

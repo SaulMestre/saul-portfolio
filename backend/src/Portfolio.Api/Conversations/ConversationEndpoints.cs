@@ -42,8 +42,13 @@ public static class ConversationEndpoints
             context.Items[PeerItemKey] = peer;
         }
 
-        if (!limiter.TryAcquire("global", ConversationRateLimiter.GlobalRequestsPerMinute) ||
-            (peer is not null && !limiter.TryAcquire("peer:" + peer, ConversationRateLimiter.PeerRequestsPerMinute)))
+        if (!options.HasValidRateLimits)
+        {
+            return await next(invocation);
+        }
+
+        if (!limiter.TryAcquire("global", options.GlobalRequestsPerMinute) ||
+            (peer is not null && !limiter.TryAcquire("peer:" + peer, options.PeerRequestsPerMinute)))
         {
             ConversationObservability.RecordRejection("rate_limited");
             return RateLimited();
@@ -89,7 +94,8 @@ public static class ConversationEndpoints
         }
 
         if (body.ConversationId is { } id &&
-            !limiter.TryAcquire("conversation:" + id.ToString("N"), ConversationRateLimiter.ConversationMessagesPerMinute))
+            !limiter.TryAcquire("conversation:" + id.ToString("N"),
+                services.GetRequiredService<ConversationOptions>().ConversationMessagesPerMinute))
         {
             ConversationObservability.RecordRejection("rate_limited");
             return RateLimited();

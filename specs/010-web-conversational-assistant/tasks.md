@@ -64,7 +64,7 @@
 
 ### Tests for User Story 2
 
-- [x] T023 [P] [US2] Add tests for configurable idle expiry, capacity eviction, turn bounds and reset in `backend/tests/Portfolio.Tests/Conversations/ConversationSessionStoreTests.cs`
+- [x] T023 [P] [US2] Add tests for configurable idle expiry, capacity rejection without eviction, turn bounds and reset in `backend/tests/Portfolio.Tests/Conversations/ConversationSessionStoreTests.cs`
 - [x] T024 [P] [US2] Add tests for one generation per conversation, the default five global slots, a configured override, busy admission and slot release after success, failure, timeout and cancellation in `backend/tests/Portfolio.Tests/Conversations/ConversationAdmissionTests.cs`
 - [x] T025 [P] [US2] Add API/UI tests for busy retry guidance, session expiry, retry, reset and cancellation in `backend/tests/Portfolio.Tests/Conversations/ConversationEndpointTests.cs` and `frontend/src/features/conversation/conversation.test.tsx`
 
@@ -124,7 +124,7 @@
 - [x] T042 Implement chat-specific conversation, peer/IP and global request-frequency limits using only peer metadata from an authenticated proxy, and safe `Retry-After` responses in `backend/src/Portfolio.Api/Security/PublicConversationSecurity.cs`
 - [x] T043 [P] Add redacted structured outcome/latency metrics and tests proving request, session, peer/IP, credential, conversation-content and provider-payload values are not logged in `backend/src/Portfolio.Api/Conversations/ConversationObservability.cs` and `backend/tests/Portfolio.Tests/Conversations/ConversationObservabilityTests.cs`
 - [x] T044 Update current/target behavior and disabled-by-default status in `docs/architecture.md`, `README.md` and `docs/development.md`
-- [x] T045 Run exact locked formatter, lint, typecheck, unit/coverage, relevant browser tests and backend build/tests; record exact commands/results in `specs/010-web-conversational-assistant/verification.md`
+- [ ] T045 Run exact locked formatter, lint, typecheck, unit/coverage, relevant browser tests and backend build/tests; record exact commands/results in `specs/010-web-conversational-assistant/verification.md`
 
 ## Dependencies & Execution Order
 

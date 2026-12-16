@@ -15,3 +15,9 @@ Commands run locally on Windows (PostgreSQL harness not run: it applies migratio
 | Prettier 3.6.2 (locked) on changed frontend files | Passed. Repo-wide `format:check` fails on pre-existing CRLF checkouts. |
 
 Not verified: real provider adapters, production knowledge reader wiring, real ingress peer header, full e2e suite.
+
+## Follow-up candidate (pending CI)
+
+- Corrected admission to bound live sessions, not just concurrent generations; no LRU eviction. Atomic session reservation, reset invalidation and failed/cancelled initial-request cleanup are covered by regression tests (not executed yet).
+- Added configurable frequency limits and separate optional published-view reader registration, with synthetic configuration tests; no hosted credentials, database or provider calls.
+- Local SDK unavailable in the review environment; no local build or test claim for this candidate. Full locked CI, PostgreSQL integration, formatter and browser verification remain mandatory before approval. Ingress trust, real provider, semantic retrieval and paid activation remain deferred.

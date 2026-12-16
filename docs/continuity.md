@@ -75,3 +75,7 @@
 - Production remains unavailable: no provider adapter or published-knowledge reader is registered. Semantic retrieval (006 T009) and real adapters stay pending.
 - Open items: production reader wiring, ingress peer-header mechanism, shared limiter for multi-instance, PostgreSQL CI run.
 - No merge, deployment, migration or real credential was used.
+
+## Follow-up review candidate
+
+The owner has approved feature 010 with provider-neutral boundaries and an actual five-live-conversation default. Session admission now rejects extra visitors without eviction; generation and session admission are distinct. The optional published-only reader has a dedicated connection setting and keyed data source isolated from administration. Rate limits are configurable. The assistant stays disabled without a real approved adapter. Full CI is pending; no hosted access, migrations or paid calls were performed. Remaining review items include first-message accounting, verified ingress trust, grounding across publication withdrawal, cost controls before paid activation and full browser/format verification.

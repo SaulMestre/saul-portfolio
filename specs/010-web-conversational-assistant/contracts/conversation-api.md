@@ -76,10 +76,10 @@ Use the repository's Problem Details conventions with stable safe `type`/`code` 
 | 401 | `conversation.proxy_unauthorized` | The request is missing valid server-to-server proxy authentication. The browser-facing proxy maps this to a safe unavailable response. |
 | 400 | `conversation.invalid_request` | Invalid locale, missing fields or invalid request ID. |
 | 413 | `conversation.message_too_large` | Message exceeds the limit. |
-| 404 | `conversation.session_expired` | Session is unknown, expired, evicted or reset. |
+| 404 | `conversation.session_expired` | Session is unknown, expired or reset. |
 | 409 | `conversation.request_in_progress` | Another request is already changing this session. |
 | 429 | `conversation.rate_limited` | Peer, conversation or global request-frequency limit reached. |
-| 503 | `conversation.busy` | All configured global generation slots are occupied; include `Retry-After: 5`. |
+| 503 | `conversation.busy` | All configured live-session or generation slots are occupied; include `Retry-After: 5`. |
 | 503 | `conversation.unavailable` | Feature disabled, provider missing or retrieval/generation unavailable. |
 | 504 | `conversation.timeout` | Request exceeded its server timeout. |
 
@@ -94,6 +94,6 @@ Reset the caller's ephemeral conversation state. Return `204 No Content` when re
 - Browser calls target the same-origin Next.js paths `GET /api/conversations/status`, `POST /api/conversations/messages` and `DELETE /api/conversations/{conversationId}`. Fixed Next.js route handlers forward only these methods/paths to the backend's matching conversation routes using the server-only configured API origin.
 - The proxy validates the incoming browser origin/host, body size and path parameters; obtains peer identity only from trusted hosting-platform ingress metadata; strips browser-supplied forwarding headers; overwrites browser-supplied authorization with a bearer token from server-only `CONVERSATION_PROXY_TOKEN`; and sends the normalized peer address only with that authenticated request. It forwards only approved content/request headers and the `Retry-After` response header, never accepts a caller-selected backend URL, and propagates aborts. Missing proxy-token or trusted peer configuration fails closed (`available: false` for status and a safe unavailable response for operations). The browser never learns the backend origin or credentials.
 - Backend conversation routes require the matching `ConversationProxy:SharedToken` setting and reject missing or invalid bearer credentials with 401. No cross-origin browser credentials are enabled.
-- Enforce 5 message submissions per conversation per minute, 10 conversation API requests per peer/IP per minute and 60 conversation API requests globally per minute. The API accepts peer identity only from the authenticated proxy after it has been obtained from trusted ingress metadata; it ignores caller-supplied or otherwise unvalidated forwarded-address headers. Peer addresses and limiter keys are not logged or persisted.
+- Enforce configurable defaults of 5 message submissions per conversation per minute, 10 conversation API requests per peer/IP per minute and 60 conversation API requests globally per minute. The API accepts peer identity only from the authenticated proxy after it has been obtained from trusted ingress metadata; it ignores caller-supplied or otherwise unvalidated forwarded-address headers. Peer addresses and limiter keys are not logged or persisted.
 - No cookies, credentials, client-side persistent history or cross-origin credentials are introduced.
 - Requests are bounded, non-streaming JSON in the initial version.

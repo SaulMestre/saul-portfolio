@@ -228,6 +228,20 @@ public sealed class ConversationEndpointTests
         Assert.DoesNotContain("vendor", body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ConfiguredPeerAndGlobalLimitsAreEnforced()
+    {
+        await using var app = new Fixture(peerLimit: 1, globalLimit: 3);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.SendAsync(app.Request(HttpMethod.Get,
+            "/api/conversations/status"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await app.Client.SendAsync(app.Request(HttpMethod.Get,
+            "/api/conversations/status"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Client.SendAsync(app.Request(HttpMethod.Get,
+            "/api/conversations/status", peer: "203.0.113.8"))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await app.Client.SendAsync(app.Request(HttpMethod.Get,
+            "/api/conversations/status", peer: "203.0.113.9"))).StatusCode);
+    }
+
     private static async Task<JsonElement> Json(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
 
@@ -242,7 +256,9 @@ public sealed class ConversationEndpointTests
             int items = 1,
             Func<LanguageModelRequest, CancellationToken, Task<LanguageModelResult>>? behavior = null,
             int maximumConcurrent = 5,
-            int timeoutSeconds = 20)
+            int timeoutSeconds = 20,
+            int peerLimit = 10,
+            int globalLimit = 60)
         {
             Provider = new DeterministicLanguageModelProvider { Behavior = behavior };
             var retriever = new ScriptedEvidenceRetriever();
@@ -260,6 +276,8 @@ public sealed class ConversationEndpointTests
                     values["ConversationProxy:SharedToken"] = Token;
                     values["Conversation:MaximumConcurrentConversations"] = maximumConcurrent.ToString();
                     values["Conversation:RequestTimeoutSeconds"] = timeoutSeconds.ToString();
+                    values["Conversation:PeerRequestsPerMinute"] = peerLimit.ToString();
+                    values["Conversation:GlobalRequestsPerMinute"] = globalLimit.ToString();
                     if (configure || configureProviderSettings)
                     {
                         values["Conversation:LanguageModel:Provider"] = DeterministicLanguageModelProviderFactory.Id;

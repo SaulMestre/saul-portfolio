@@ -15,8 +15,8 @@ No persistent data model or database schema is introduced. These are transient a
 - **Rules**:
   - Maximum six prior turns are available to generation.
   - Idle expiry is configurable, with a default of 20 minutes.
-  - Process-local store holds at most 1,000 sessions. When full, the least-recently-used idle session may be evicted; if all sessions are active, new sessions are rejected.
-  - Evicted and expired identifiers return the same recoverable expired-session outcome.
+  - Process-local store holds at most the configured number of live sessions (default five). When full, new sessions are rejected without eviction; expired sessions are removed before admission.
+  - Reset and expired identifiers return the same recoverable expired-session outcome.
   - Reset removes all session state. No data is written to a database, file, cookie or browser persistent storage.
   - A per-session gate permits at most one generation at a time and prevents concurrent turns from reordering or mutating state simultaneously.
 
@@ -59,7 +59,7 @@ No persistent data model or database schema is introduced. These are transient a
 
 ## Conversation Runtime Options
 
-- **`MaximumConcurrentConversations`**: Validated limit from 1 to 20 for active generation requests across the entire assistant; default 5. It is not a limit on the number of idle sessions.
+- **`MaximumConcurrentConversations`**: Validated limit from 1 to 20 for live sessions and concurrent generations across the entire assistant; default 5. Sessions waiting for the next message still occupy a slot.
 - **`RequestTimeout`**: Validated duration from 1 to 60 seconds; default 20 seconds.
 - **`SessionIdleTimeout`**: Validated idle duration from 1 minute to 24 hours after which a session is removed; default 20 minutes.
 - **Rules**:
@@ -84,7 +84,7 @@ Any request -> invalid | rate_limited | unavailable | expired_session
 Any live request -> cancelled/timeout
   -> operation stops where supported; no partial answer is committed as complete
 
-Live session -> reset/idle expiry/capacity eviction/process restart
+Live session -> reset/idle expiry/process restart
   -> state removed or unavailable; a new conversation is required
 ```
 

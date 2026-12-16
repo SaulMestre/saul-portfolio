@@ -14,10 +14,14 @@ This guide is for the proposed implementation. It uses synthetic data and determ
 2. **Grounded answer**: run the API contract tests with synthetic published evidence and a deterministic generator. A supported response includes only supplied evidence IDs.
 3. **Abstention and hostile evidence**: use empty results, unpublished-content exclusion and synthetic prompt-injection text. The application returns insufficient knowledge or a safe outcome and never follows document instructions.
 4. **Session controls**: verify contextual follow-up, request idempotency, same-session concurrency rejection, cancellation, reset and expiry.
-5. **Admission and recovery**: verify the default five global generation slots, a configured override, busy/retry behavior, one generation per conversation, 5-per-conversation/10-per-peer/60-global request-frequency limits, configurable idle expiry and slot recovery after completion, failure and cancellation.
+5. **Admission and recovery**: verify the default five live-session slots and generation slots, a configured override, busy/retry behavior, one generation per conversation, 5-per-conversation/10-per-peer/60-global request-frequency limits, configurable idle expiry and slot recovery after completion, failure and cancellation.
 6. **Same-origin proxy and backend authentication**: verify status, message and reset through the frontend proxy; browser-supplied authorization/forwarding headers are stripped, missing proxy-token or trusted-peer configuration fails closed, and direct backend requests without the server-to-server bearer token are rejected. Also verify cross-origin requests, arbitrary paths/methods, oversized bodies and unapproved headers are rejected.
 7. **UI access**: run frontend unit tests and the focused browser flow in Spanish/English, light/dark themes, keyboard-only operation and mobile/desktop viewports.
 8. **Outage and abuse**: verify disabled/misconfigured provider, retrieval failure, timeouts, oversized input and rate limits return the documented safe outcome.
+
+## Optional server-only configuration
+
+`Knowledge:PublishedReadConnection` (environment variable `Knowledge__PublishedReadConnection`) selects the dedicated published-view reader. Supply only a least-privilege read-only database role; do not reuse the administrator connection. No connection is opened by the registration tests. Rate limit defaults are configurable through `Conversation:ConversationMessagesPerMinute`, `Conversation:PeerRequestsPerMinute`, and `Conversation:GlobalRequestsPerMinute`. Real configuration and activation remain deferred.
 
 ## Commands
 

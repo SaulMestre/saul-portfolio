@@ -20,54 +20,31 @@ public sealed class ConversationService(
             return Failure(request, request.ConversationId, AssistantOutcome.InvalidRequest);
         }
 
-        var created = false;
-        ConversationSession? session;
-        if (request.ConversationId is { } existingId)
+        var created = request.ConversationId is null;
+        var (session, failure) = sessions.Begin(request.ConversationId);
+        if (session is null)
         {
-            session = sessions.Find(existingId);
-            if (session is null)
-            {
-                return Failure(request, null, AssistantOutcome.ExpiredSession);
-            }
-        }
-        else
-        {
-            session = sessions.Create();
-            if (session is null)
-            {
-                return Failure(request, null, AssistantOutcome.Busy);
-            }
-
-            created = true;
+            return Failure(request, failure == AssistantOutcome.RequestInProgress ? request.ConversationId : null,
+                failure ?? AssistantOutcome.Unavailable);
         }
 
-        if (session.FindCompleted(request.RequestId) is { } completed)
-        {
-            return completed;
-        }
-
-        if (!session.TryEnterGeneration())
-        {
-            return Failure(request, session.ConversationId, AssistantOutcome.RequestInProgress);
-        }
-
-        ConversationResponse response;
+        // A cancelled or failed initial request must not leave an unreachable live session.
+        var discard = created;
         try
         {
-            response = await RunAsync(request, session, message, cancellationToken);
+            if (session.FindCompleted(request.RequestId) is { } completed)
+            {
+                return completed;
+            }
+
+            var response = await RunAsync(request, session, message, cancellationToken);
+            discard = created && !response.Outcome.IsAnswerOutcome();
+            return discard ? response with { ConversationId = null } : response;
         }
         finally
         {
-            session.ExitGeneration();
+            sessions.Finish(session, discard);
         }
-
-        if (created && !response.Outcome.IsAnswerOutcome())
-        {
-            sessions.Remove(session.ConversationId);
-            return response with { ConversationId = null };
-        }
-
-        return response;
     }
 
     private async Task<ConversationResponse> RunAsync(

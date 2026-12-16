@@ -12,7 +12,7 @@ internal sealed class ConversationHarness
     public ConversationHarness(
         DeterministicLanguageModelProvider? provider = null,
         ConversationRuntimeOptions? options = null,
-        int sessionCapacity = ConversationLimits.MaximumSessions)
+        int? sessionCapacity = null)
     {
         Options = options ?? new ConversationRuntimeOptions();
         Provider = provider ?? new DeterministicLanguageModelProvider();

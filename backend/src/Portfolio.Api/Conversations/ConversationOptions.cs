@@ -9,6 +9,13 @@ public sealed record ConversationOptions
 
     public bool Enabled { get; init; }
 
+    public int ConversationMessagesPerMinute { get; init; } = ConversationRateLimiter.ConversationMessagesPerMinute;
+    public int PeerRequestsPerMinute { get; init; } = ConversationRateLimiter.PeerRequestsPerMinute;
+    public int GlobalRequestsPerMinute { get; init; } = ConversationRateLimiter.GlobalRequestsPerMinute;
+
+    public bool HasValidRateLimits => ConversationMessagesPerMinute is >= 1 and <= 1000 &&
+        PeerRequestsPerMinute is >= 1 and <= 1000 && GlobalRequestsPerMinute is >= 1 and <= 10000;
+
     public string? ProxyToken { get; init; }
 
     public LanguageModelOptions LanguageModel { get; init; } = new();
@@ -27,6 +34,10 @@ public sealed record ConversationOptions
         return new ConversationOptions
         {
             Enabled = section.GetValue<bool>("Enabled"),
+            ConversationMessagesPerMinute = section.GetValue("ConversationMessagesPerMinute",
+                ConversationRateLimiter.ConversationMessagesPerMinute),
+            PeerRequestsPerMinute = section.GetValue("PeerRequestsPerMinute", ConversationRateLimiter.PeerRequestsPerMinute),
+            GlobalRequestsPerMinute = section.GetValue("GlobalRequestsPerMinute", ConversationRateLimiter.GlobalRequestsPerMinute),
             ProxyToken = configuration["ConversationProxy:SharedToken"],
             LanguageModel = BindLanguageModel(section.GetSection("LanguageModel")),
             Embeddings = BindEmbeddings(section.GetSection("Embeddings")),

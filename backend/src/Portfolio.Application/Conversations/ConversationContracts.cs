@@ -43,7 +43,6 @@ public static class ConversationLimits
     public const int MaximumMessageLength = 1000;
     public const int MaximumAnswerLength = 4000;
     public const int MaximumPriorTurns = 6;
-    public const int MaximumSessions = 1000;
     public const int EvidenceLimit = Knowledge.PublishedKnowledgeLimits.DefaultResultLimit;
 }
 

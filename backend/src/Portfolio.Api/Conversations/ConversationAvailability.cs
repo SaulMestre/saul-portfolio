@@ -32,7 +32,7 @@ public sealed record ConversationAvailability(
             return Unavailable(ProxyTokenReasonCode);
         }
 
-        if (!options.Runtime.IsValid)
+        if (!options.Runtime.IsValid || !options.HasValidRateLimits)
         {
             return Unavailable(InvalidRuntimeReasonCode);
         }
