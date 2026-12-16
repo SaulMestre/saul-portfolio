@@ -25,7 +25,7 @@ public sealed class PostgresKnowledgeEmbeddingStore(NpgsqlDataSource dataSource)
             .UseNpgsql(dataSource, options => options.UseVector()).Options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var generation = EmbeddingGenerationIdentity.For(model);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO knowledge.embedding_generations (id, provider, model, model_version, dimensions, created_at)
             VALUES ({generation}, {model.ModelId.Split('/')[0]}, {model.ModelId}, {model.ModelVersion}, {model.Dimensions}, now())
             ON CONFLICT (id) DO NOTHING
@@ -34,7 +34,7 @@ public sealed class PostgresKnowledgeEmbeddingStore(NpgsqlDataSource dataSource)
         for (var index = 0; index < chunks.Count; index++)
         {
             var vectorText = VectorText(vectors[index]);
-            var inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
+            var inserted = await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO knowledge.embeddings (chunk_id, generation_id, dimensions, embedding)
                 SELECT c.id, {generation}, {model.Dimensions}, CAST({vectorText} AS public.vector)
                 FROM knowledge.chunks c
