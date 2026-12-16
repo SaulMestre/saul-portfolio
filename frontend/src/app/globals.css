@@ -2,6 +2,7 @@
 @import "../styles/tokens.css";
 @import "../styles/primitives.css";
 @import "../styles/portfolio-home.css";
+@import "../features/conversation/conversation.css";
 
 @layer base {
   body {
