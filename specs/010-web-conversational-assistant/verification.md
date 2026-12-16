@@ -1,0 +1,17 @@
+# Feature 010 Verification
+
+Commands run locally on Windows (PostgreSQL harness not run: it applies migrations, which are prohibited).
+
+| Command | Result |
+|---|---|
+| `dotnet build backend\Portfolio.slnx` | Passed, 0 warnings/errors |
+| `dotnet test backend\Portfolio.slnx --filter "FullyQualifiedName!~Persistence&FullyQualifiedName!~AdminKnowledgeList&FullyQualifiedName!~LifecycleIntegration"` | Passed, 234 tests |
+| `dotnet test backend\Portfolio.slnx` (unfiltered) | 26 failures, all PostgreSQL-dependent tests (no database available); 236 passed |
+| `dotnet format backend\Portfolio.slnx --verify-no-changes --no-restore --include <new/changed C# files>` | Passed |
+| Backend coverage (`report_backend_coverage.py`) | Aggregate below 85% only because PostgreSQL-backed Infrastructure code was not exercised; new Ai/Conversations code is covered except 3 lines in `InMemoryConversationSessionStore`. CI with the database harness is authoritative. |
+| `python scripts\verify_spec_kit.py` | Passed (2 tests) |
+| Frontend `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:coverage` | Passed; 372 tests, coverage 89.9% statements / 87.01% branches / 94.3% functions / 93.06% lines |
+| Playwright `conversation.spec.ts` | 12/12 passed; `chat-first-home` and `accessibility` specs passed |
+| Prettier 3.6.2 (locked) on changed frontend files | Passed. Repo-wide `format:check` fails on pre-existing CRLF checkouts. |
+
+Not verified: real provider adapters, production knowledge reader wiring, real ingress peer header, full e2e suite.
