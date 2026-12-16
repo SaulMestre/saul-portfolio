@@ -146,6 +146,12 @@ public sealed class AdminOptionsTests
 
         using var projectsResponse = await client.GetAsync("/api/portfolio/projects?locale=en");
         Assert.Equal(HttpStatusCode.OK, projectsResponse.StatusCode);
+
+        using var verifyResponse = await client.PostAsync("/api/admin/auth/mfa/verify", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, verifyResponse.StatusCode);
+
+        using var logoutResponse = await client.PostAsync("/api/admin/auth/logout", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logoutResponse.StatusCode);
     }
 
     private static AdminOptions CreateCompleteOptions() => new()

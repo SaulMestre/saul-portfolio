@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Portfolio.Application.Administration;
 
@@ -63,8 +64,8 @@ public static class AdminEndpoints
         auth.MapPost("/mfa/verify", async (
                 HttpContext context,
                 AdminMfaVerifyRequest request,
-                AdminMfaService mfaService,
-                IAdminAuditStore auditStore) =>
+                [FromServices] AdminMfaService mfaService,
+                [FromServices] IAdminAuditStore auditStore) =>
             {
                 var pending = await context.AuthenticateAsync(AdminAuthentication.PendingCookieScheme);
                 if (!TryReadPendingChallenge(
@@ -155,7 +156,7 @@ public static class AdminEndpoints
 
         auth.MapPost("/logout", async (
                 HttpContext context,
-                IAdminAuditStore auditStore) =>
+                [FromServices] IAdminAuditStore auditStore) =>
             {
                 var ownerId = long.Parse(
                     context.User.FindFirstValue(ClaimTypes.NameIdentifier)!,

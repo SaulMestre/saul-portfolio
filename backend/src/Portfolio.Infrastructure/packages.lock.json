@@ -41,7 +41,7 @@
         "type": "Direct",
         "requested": "[1.4.1, 1.4.1]",
         "resolved": "1.4.1",
-        "contentHash": "q7DGIx8skA1ZsCNP2wLm49JppEflwiEDcIyWQ/uL/Lf/IoDTWF8oQj2f0KH94v12VJtW+PaqDJ7CIdAAtEkilw=="
+        "contentHash": "UXjZ80T6BfVACJWmEcz4UFZ93hwX3STKojKvVpPk3qUhubjnLwIiZMsI4Hh91HhYxC0JlatNdNrVK2wkv4O9/Q=="
       },
       "Pgvector.EntityFrameworkCore": {
         "type": "Direct",
