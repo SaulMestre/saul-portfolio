@@ -1,0 +1,322 @@
+@layer components {
+  .portfolio-home {
+    display: grid;
+    gap: clamp(2.5rem, 5vw, 4rem);
+  }
+  .portfolio-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: clamp(1rem, 4vw, 3rem);
+    align-items: center;
+    min-height: 23rem;
+  }
+  .portfolio-hero-heading {
+    font-size: clamp(2.5rem, 6vw, 4.65rem);
+    font-weight: var(--ui-weight-bold);
+    letter-spacing: -0.06em;
+    line-height: 1.04;
+    overflow-wrap: break-word;
+  }
+  .developer-art {
+    position: relative;
+    display: grid;
+    min-height: 22rem;
+    place-items: center;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--ui-radius-lg);
+    background: radial-gradient(ellipse at center, var(--ui-surface-muted), transparent 68%);
+  }
+  .developer-orbit {
+    position: absolute;
+    width: min(63%, 16rem);
+    aspect-ratio: 1;
+    border: 1px solid var(--ui-border);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 1.65rem color-mix(in srgb, var(--ui-border) 20%, transparent),
+      0 0 0 3.3rem color-mix(in srgb, var(--ui-border) 8%, transparent);
+  }
+  .developer-character {
+    position: relative;
+    width: 10rem;
+    height: 13.25rem;
+    scale: 1.25;
+    filter: drop-shadow(0 1rem 1rem var(--ui-shadow-color));
+    animation: developer-float 5s ease-in-out infinite;
+  }
+  .developer-face,
+  .developer-neck,
+  .developer-ear,
+  .developer-hair,
+  .developer-body,
+  .developer-hood,
+  .developer-laptop,
+  .developer-brows,
+  .developer-eyes,
+  .developer-nose,
+  .developer-smile {
+    position: absolute;
+  }
+  .developer-neck {
+    top: 6.25rem;
+    left: 4.05rem;
+    width: 1.9rem;
+    height: 2rem;
+    background: #dca17b;
+    border-radius: 0.5rem;
+  }
+  .developer-face {
+    z-index: 2;
+    top: 1.6rem;
+    left: 2.5rem;
+    width: 5.2rem;
+    height: 6rem;
+    background: #e9b18a;
+    border: 2px solid #674b39;
+    border-radius: 44% 44% 43% 43%;
+  }
+  .developer-hair {
+    z-index: 3;
+    left: 2.05rem;
+    top: 0.8rem;
+    width: 6.2rem;
+    height: 3.1rem;
+    background: #b88b54;
+    border-radius: 47% 54% 17% 18%;
+    transform: rotate(-8deg);
+    box-shadow: inset -0.75rem -0.5rem #92693d;
+  }
+  .developer-hair::after {
+    content: "";
+    position: absolute;
+    left: 0.75rem;
+    top: 0.45rem;
+    width: 3.1rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    border-top: 5px solid #e6c18a;
+    transform: rotate(-10deg);
+  }
+  .developer-ear {
+    z-index: 1;
+    top: 4.25rem;
+    width: 0.95rem;
+    height: 1.55rem;
+    background: #dfa27a;
+    border: 2px solid #674b39;
+    border-radius: 50%;
+  }
+  .developer-ear-left {
+    left: 2rem;
+  }
+  .developer-ear-right {
+    right: 1.7rem;
+  }
+  .developer-brows,
+  .developer-eyes {
+    display: flex;
+    justify-content: space-between;
+  }
+  .developer-brows {
+    top: 2rem;
+    left: 0.9rem;
+    width: 3.3rem;
+  }
+  .developer-brows i {
+    width: 1rem;
+    height: 3px;
+    border-radius: 0.2rem;
+    background: #89603d;
+  }
+  .developer-eyes {
+    top: 2.8rem;
+    left: 1.06rem;
+    width: 2.95rem;
+  }
+  .developer-eyes i {
+    width: 0.44rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #303c34;
+  }
+  .developer-nose {
+    top: 3rem;
+    left: 2.25rem;
+    width: 0.63rem;
+    height: 0.94rem;
+    border-right: 2px solid #c58a65;
+    border-bottom: 2px solid #c58a65;
+    border-radius: 0.25rem;
+  }
+  .developer-smile {
+    top: 4.3rem;
+    left: 1.8rem;
+    width: 1.45rem;
+    height: 0.5rem;
+    border-bottom: 3px solid #8e5846;
+    border-radius: 50%;
+  }
+  .developer-body {
+    top: 7.25rem;
+    left: 0.65rem;
+    right: 0.56rem;
+    height: 5.65rem;
+    background: #243c32;
+    border: 2px solid #426754;
+    border-radius: 2.6rem 2.6rem 1.25rem 1.25rem;
+    box-shadow: inset 0 -0.75rem #192e26;
+  }
+  .developer-hood {
+    z-index: 4;
+    top: 7.2rem;
+    left: 2.75rem;
+    width: 4.5rem;
+    height: 2.55rem;
+    border-radius: 40%;
+    border: 5px solid #52735e;
+    border-top: 0;
+  }
+  .developer-laptop {
+    z-index: 5;
+    top: 9.7rem;
+    left: 1.45rem;
+    width: 7rem;
+    height: 3.5rem;
+    display: grid;
+    place-items: center;
+    background: #526a61;
+    border: 2px solid #9ab5a5;
+    border-radius: 0.4rem;
+    color: #a6f1c1;
+    font: bold 1.5rem var(--ui-font-mono);
+  }
+  .developer-tag,
+  .portfolio-status {
+    padding: 0.42rem 0.7rem;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface);
+    color: var(--ui-muted);
+    font-size: var(--ui-text-sm);
+  }
+  .developer-tag {
+    position: absolute;
+    color: var(--ui-accent);
+    font-family: var(--ui-font-mono);
+    box-shadow: var(--ui-shadow);
+  }
+  .developer-tag-top {
+    top: 14%;
+    right: 8%;
+  }
+  .developer-tag-left {
+    bottom: 17%;
+    left: 4%;
+  }
+  .developer-tag-bottom {
+    bottom: 6%;
+    right: 10%;
+  }
+  .portfolio-question .ui-card {
+    border-radius: var(--ui-radius-lg);
+    padding: clamp(1rem, 3vw, 2rem);
+    box-shadow: var(--ui-shadow);
+  }
+  .portfolio-assistant-mark {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-muted);
+    color: var(--ui-accent);
+    font: bold 1.1rem var(--ui-font-mono);
+  }
+  .portfolio-project {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface);
+  }
+  .portfolio-project .ui-card {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+  }
+  .portfolio-project-art {
+    min-height: 8.5rem;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(ellipse at center, var(--ui-surface-muted), transparent 75%),
+      repeating-linear-gradient(
+        45deg,
+        transparent 0 1rem,
+        color-mix(in srgb, var(--ui-border) 10%, transparent) 1rem calc(1rem + 1px)
+      );
+  }
+  .portfolio-project-art span {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    color: var(--ui-accent);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface);
+    font: bold 1.5rem var(--ui-font-mono);
+    transform: rotate(-5deg);
+  }
+  .journey-preview {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 1.25rem 0;
+  }
+  .journey-preview::before {
+    content: "";
+    position: absolute;
+    left: 1rem;
+    right: 1rem;
+    height: 1px;
+    background: var(--ui-border);
+  }
+  .journey-preview span {
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 50%;
+    color: var(--ui-accent);
+    background: var(--ui-surface-muted);
+  }
+  @keyframes developer-float {
+    50% {
+      transform: translateY(-0.35rem);
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .portfolio-hero {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 0;
+    }
+    .developer-art {
+      min-height: 18rem;
+    }
+    .developer-character {
+      scale: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .developer-character {
+      animation: none;
+    }
+  }
+}

@@ -26,6 +26,30 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (url.pathname === "/api/portfolio/projects" && request.method === "GET") {
+    const locale = url.searchParams.get("locale");
+    if (locale !== "es" && locale !== "en") {
+      sendJson(response, 400, { code: "unsupported_locale" });
+      return;
+    }
+    const projects = [
+      {
+        id: "synthetic-project",
+        title: locale === "es" ? "Proyecto de prueba" : "Test project",
+        summary:
+          locale === "es" ? "Contenido sintético para pruebas." : "Synthetic review content.",
+        href: "https://example.com/portfolio-test",
+      },
+      {
+        id: "synthetic-unlinked",
+        title: locale === "es" ? "Proyecto sin enlace" : "Unlinked project",
+        summary: locale === "es" ? "Segundo registro sintético." : "Second synthetic record.",
+      },
+    ];
+    sendJson(response, 200, { locale, projects });
+    return;
+  }
+
   const sessionId = readSessionId(request.headers.cookie);
   if (url.pathname === "/api/admin/auth/session" && request.method === "GET") {
     sendJson(
