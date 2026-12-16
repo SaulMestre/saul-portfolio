@@ -29,6 +29,18 @@ type Messages = {
   adminUnavailable: string;
   adminLoginDenied: string;
   adminSessionExpired: string;
+  adminMfaHeading: string;
+  adminMfaDescription: string;
+  adminMfaCodeLabel: string;
+  adminMfaSubmit: string;
+  adminMfaVerifying: string;
+  adminMfaChecking: string;
+  adminMfaInvalid: string;
+  adminMfaReused: string;
+  adminMfaLocked: string;
+  adminMfaExpired: string;
+  adminMfaUnavailable: string;
+  adminMfaRetrySignIn: string;
   adminWorkspaceHeading: string;
   adminSignedInAs: string;
   adminLogout: string;
@@ -144,6 +156,18 @@ export const messages = {
     adminUnavailable: "El acceso de administración no está disponible.",
     adminLoginDenied: "No se pudo verificar el acceso del administrador.",
     adminSessionExpired: "La sesión ha caducado. Inicia sesión de nuevo.",
+    adminMfaHeading: "Verificación en dos pasos",
+    adminMfaDescription: "Introduce el código de seis cifras de tu aplicación de autenticación.",
+    adminMfaCodeLabel: "Código de autenticación",
+    adminMfaSubmit: "Verificar código",
+    adminMfaVerifying: "Verificando…",
+    adminMfaChecking: "Preparando la verificación…",
+    adminMfaInvalid: "El código no es válido. Compruébalo e inténtalo de nuevo.",
+    adminMfaReused: "Ese código ya se ha utilizado. Espera al siguiente código.",
+    adminMfaLocked: "Demasiados intentos. Espera antes de volver a intentarlo.",
+    adminMfaExpired: "La verificación ha caducado. Inicia sesión de nuevo.",
+    adminMfaUnavailable: "La verificación no está disponible en este momento.",
+    adminMfaRetrySignIn: "Volver a iniciar sesión",
     adminWorkspaceHeading: "Administración privada",
     adminSignedInAs: "Sesión iniciada como",
     adminLogout: "Cerrar sesión",
@@ -261,6 +285,18 @@ export const messages = {
     adminUnavailable: "Administration is not available.",
     adminLoginDenied: "Administrator access could not be verified.",
     adminSessionExpired: "Your session has expired. Sign in again.",
+    adminMfaHeading: "Two-step verification",
+    adminMfaDescription: "Enter the six-digit code from your authenticator app.",
+    adminMfaCodeLabel: "Authentication code",
+    adminMfaSubmit: "Verify code",
+    adminMfaVerifying: "Verifying…",
+    adminMfaChecking: "Preparing verification…",
+    adminMfaInvalid: "That code is not valid. Check it and try again.",
+    adminMfaReused: "That code has already been used. Wait for the next code.",
+    adminMfaLocked: "Too many attempts. Wait before trying again.",
+    adminMfaExpired: "Verification has expired. Sign in again.",
+    adminMfaUnavailable: "Verification is currently unavailable.",
+    adminMfaRetrySignIn: "Return to sign in",
     adminWorkspaceHeading: "Private administration",
     adminSignedInAs: "Signed in as",
     adminLogout: "Sign out",

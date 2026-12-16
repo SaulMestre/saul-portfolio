@@ -208,6 +208,11 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
                 OwnerUserId = "123456",
                 CallbackUrl = "http://127.0.0.1:5080/signin-github"
             },
+            Mfa = new AdminMfaOptions
+            {
+                Secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+                CredentialVersion = 1
+            },
             FrontendOrigin = "http://127.0.0.1:3000",
             DatabaseConnection = connectionString
         };
@@ -245,7 +250,9 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
                 new Claim(
                     ClaimTypes.NameIdentifier,
                     userId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                new Claim(ClaimTypes.Name, "synthetic-owner")
+                new Claim(ClaimTypes.Name, "synthetic-owner"),
+                new Claim(AdminAuthentication.MfaVerifiedClaim, "true"),
+                new Claim(AdminAuthentication.CredentialVersionClaim, "1")
             ], AdminAuthentication.CookieScheme));
             await context.SignInAsync(
                 AdminAuthentication.CookieScheme,

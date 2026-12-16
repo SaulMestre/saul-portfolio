@@ -236,6 +236,75 @@ public sealed class AdminPersistenceTests
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
     }
 
+    [Fact]
+    public async Task MfaStoreSerializesReplayLockoutAndCredentialRotation()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresAdminMfaStore(source);
+        var owner = Random.Shared.NextInt64(1, long.MaxValue);
+        var now = DateTimeOffset.UtcNow;
+        var first = Challenge(owner, 1, now);
+        await store.CreateChallengeAsync(first, CancellationToken.None);
+        var acceptedStep = now.ToUnixTimeSeconds() / 30;
+        var attempt = new AdminMfaAttempt(
+            first.ChallengeKeyHash,
+            owner,
+            1,
+            now.AddSeconds(1),
+            acceptedStep);
+
+        var concurrent = await Task.WhenAll(
+            store.CompleteAttemptAsync(attempt, CancellationToken.None),
+            store.CompleteAttemptAsync(attempt, CancellationToken.None));
+        Assert.Single(concurrent, result => result.Status == AdminMfaAttemptStatus.Succeeded);
+        Assert.Single(concurrent, result => result.Status == AdminMfaAttemptStatus.InvalidChallenge);
+
+        var replay = Challenge(owner, 1, now.AddSeconds(2));
+        await store.CreateChallengeAsync(replay, CancellationToken.None);
+        var replayResult = await store.CompleteAttemptAsync(
+            attempt with
+            {
+                ChallengeKeyHash = replay.ChallengeKeyHash,
+                AttemptedAt = now.AddSeconds(3)
+            },
+            CancellationToken.None);
+        Assert.Equal(AdminMfaAttemptStatus.Replayed, replayResult.Status);
+
+        var failed = Challenge(owner, 1, now.AddSeconds(4));
+        await store.CreateChallengeAsync(failed, CancellationToken.None);
+        AdminMfaAttemptResult? failure = null;
+        for (var index = 0; index < 5; index++)
+        {
+            failure = await store.CompleteAttemptAsync(
+                new AdminMfaAttempt(
+                    failed.ChallengeKeyHash,
+                    owner,
+                    1,
+                    now.AddSeconds(5 + index),
+                    null),
+                CancellationToken.None);
+        }
+
+        Assert.Equal(AdminMfaAttemptStatus.Locked, failure?.Status);
+        Assert.NotNull(failure?.RetryAt);
+
+        var rotated = Challenge(owner, 2, now.AddMinutes(16));
+        await store.CreateChallengeAsync(rotated, CancellationToken.None);
+        var rotatedResult = await store.CompleteAttemptAsync(
+            new AdminMfaAttempt(
+                rotated.ChallengeKeyHash,
+                owner,
+                2,
+                now.AddMinutes(16).AddSeconds(1),
+                acceptedStep + 32),
+            CancellationToken.None);
+        Assert.Equal(AdminMfaAttemptStatus.Succeeded, rotatedResult.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.CreateChallengeAsync(
+                Challenge(owner, 1, now.AddMinutes(17)),
+                CancellationToken.None));
+    }
+
     private static async Task InsertIdempotencyAsync(NpgsqlDataSource source, AdminIdempotencyRecord record)
     {
         await using var command = source.CreateCommand("""
@@ -276,6 +345,9 @@ public sealed class AdminPersistenceTests
         new(Guid.NewGuid(), owner, key, "admin.document.publish", Guid.NewGuid(), Guid.NewGuid(),
             Fingerprint(), AdminIdempotencyState.InProgress, null, null, null, createdAt, createdAt,
             createdAt.AddHours(24));
+
+    private static AdminMfaChallenge Challenge(long owner, int version, DateTimeOffset issuedAt) =>
+        new(Fingerprint(), owner, version, issuedAt, issuedAt.AddMinutes(5));
 
     private sealed class TestTicketProtector : IAdminTicketProtector
     {

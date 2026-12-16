@@ -2,12 +2,12 @@
 
 ## Status and scope
 
-Feature 007 provides a single-owner document-management surface for local
-development and CI. Administration is disabled by default. This model does not
-approve a hosted deployment, OAuth configuration, database migration or
-production release. Hosted activation remains blocked until the owner approves
-an authentication-assurance control that proves a fresh second-factor
-challenge.
+Features 007 and 008 provide a single-owner document-management surface and
+the controls required to evaluate a future hosted release. Administration is
+disabled by default. This model does not approve a hosted deployment, OAuth
+configuration, database migration or production release. Hosted activation
+remains blocked until the owner separately accepts the operational setup and
+release evidence.
 
 The protected surface includes GitHub sign-in, the private Next.js routes,
 `/api/admin` endpoints, PostgreSQL administrator/session/audit data, and
@@ -26,11 +26,14 @@ must never expose administrative sessions, drafts, content or audit events.
 
 Trust boundaries:
 
-1. The browser communicates with the Next.js application and the API. Browser
-   state is untrusted; the server authorizes every protected request.
+1. The browser communicates only with the Next.js origin for administration.
+   A fixed-path server proxy forwards requests to the private API. Browser and
+   forwarding headers are untrusted; the API authorizes every request and
+   accepts proxy metadata only with the configured shared secret and origin.
 2. The API accepts GitHub's OAuth callback and validates state, PKCE, granted
-   scope, configured owner ID and the explicit 2FA status before creating a
-   session.
+   scope, configured owner ID and explicit account 2FA status before creating
+   a short-lived pending session. A fresh application TOTP challenge is
+   required before the full administrator session is issued.
 3. The API accesses PostgreSQL through the operator role. The public reader
    role cannot read the administration schema or private revision data.
 4. Public HTTP and MCP consumers use published-only contracts and never receive
@@ -43,7 +46,10 @@ Trust boundaries:
 | Anonymous or non-owner access | Server-side owner policy on every endpoint; immutable numeric owner ID; protected Next.js routes are presentation guards only |
 | OAuth state, callback or identity substitution | Authorization-code flow with PKCE S256 and state/correlation validation; exact callback; only `read:user`; explicit 2FA `true`; fail closed on missing/additional scope or malformed profile |
 | OAuth token theft or retention | Token used only for profile verification and revoked before session creation; no token in session, database, logs or browser |
+| OAuth success without fresh application MFA | Separate pending/full cookie schemes; five-minute challenge; RFC 6238 verification; transactional one-time timestep consumption; five failures per 15-minute window; credential-version invalidation |
 | Session theft or replay | Opaque HttpOnly host-only cookie backed by a server-side ticket; 30-minute idle and 8-hour absolute bounds; logout revocation; SameSite and HTTPS for hosted use |
+| Direct hosted API access or spoofed forwarding metadata | Hosted API rejects requests without the exact proxy shared secret and configured public origin; it discards incoming forwarding headers before applying trusted scheme/host values |
+| Open proxy or oversized forwarding | Next.js proxy exposes only the explicit admin and sign-in paths, applies request size and timeout bounds, forwards no arbitrary destinations and returns `no-store` responses |
 | Cross-site mutation or duplicate effects | Antiforgery token, exact configured Origin, bounded request envelope, high-entropy idempotency key and persisted command outcome |
 | Document/content disclosure | Owner authorization; content-free bounded summaries; review endpoint returns only the selected revision; no-store/noindex admin responses; no admin tools in public MCP |
 | Uploaded markup or script execution | Strict UTF-8/size/extension validation; review content rendered as inert text; no Markdown or HTML interpretation |
@@ -53,14 +59,14 @@ Trust boundaries:
 
 ## Residual risk and release gate
 
-GitHub's `two_factor_authentication` field confirms that 2FA is enabled on the
-account. GitHub OAuth does not attest that the current authorization freshly
-challenged a second factor. Therefore, the current mechanism is not sufficient
-evidence for the constitution's hosted authentication-assurance requirement.
-Do not enable administration on an internet-reachable hosted environment
-without a separately reviewed provider assertion or step-up control, TLS,
-proxy/Origin handling, least-privilege database grants, rate limits, backup and
-recovery review, and production-like security tests.
+GitHub's `two_factor_authentication` field confirms account-level 2FA but does
+not attest to a fresh challenge. Feature 008 therefore adds application TOTP
+step-up before full authorization. TOTP remains susceptible to real-time
+phishing and credential compromise; recovery or seed rotation invalidates old
+sessions through the credential version. Do not enable administration on an
+internet-reachable hosted environment without TLS, exact proxy/origin
+configuration, least-privilege database grants, rate limits, backup and
+recovery review, production-like security tests and explicit owner acceptance.
 
 Never put OAuth credentials, database connection strings, private documents,
 visitor conversations or unpublished owner information in this repository.
@@ -70,8 +76,9 @@ authentication implementation or production service.
 
 ## Verification expectations
 
-- Keep identity, authorization, CSRF, Origin, rate-limit, session-revocation,
-  idempotency, privacy and database-role tests in the backend suite.
+- Keep identity, pending/full authorization, TOTP replay/concurrency, CSRF,
+  Origin/proxy, rate-limit, session-revocation, idempotency, privacy and
+  database-role tests in the backend suite.
 - Run PostgreSQL tests only with the disposable local harness from
   `specs/007-admin-knowledge-manager/quickstart.md`; never point it at a hosted
   database.

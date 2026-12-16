@@ -322,6 +322,11 @@
           "Npgsql": "11.0.0"
         }
       },
+      "Otp.NET": {
+        "type": "Transitive",
+        "resolved": "1.4.1",
+        "contentHash": "q7DGIx8skA1ZsCNP2wLm49JppEflwiEDcIyWQ/uL/Lf/IoDTWF8oQj2f0KH94v12VJtW+PaqDJ7CIdAAtEkilw=="
+      },
       "Pgvector": {
         "type": "Transitive",
         "resolved": "0.3.2",

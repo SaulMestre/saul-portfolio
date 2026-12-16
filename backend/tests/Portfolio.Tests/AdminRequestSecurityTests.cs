@@ -171,6 +171,11 @@ public sealed class AdminRequestSecurityTests
             OwnerUserId = "123456",
             CallbackUrl = "http://127.0.0.1:5080/signin-github"
         },
+        Mfa = new AdminMfaOptions
+        {
+            Secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+            CredentialVersion = 1
+        },
         FrontendOrigin = FrontendOrigin,
         DatabaseConnection = "Host=127.0.0.1;Database=portfolio_knowledge_clean;Username=knowledge_test_operator;Password=synthetic"
     };

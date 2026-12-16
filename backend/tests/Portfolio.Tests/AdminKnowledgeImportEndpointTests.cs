@@ -159,6 +159,11 @@ public sealed class AdminKnowledgeImportEndpointTests
                 OwnerUserId = "123456",
                 CallbackUrl = "http://127.0.0.1:5080/signin-github"
             },
+            Mfa = new AdminMfaOptions
+            {
+                Secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+                CredentialVersion = 1
+            },
             FrontendOrigin = "http://127.0.0.1:3000",
             DatabaseConnection = "Host=127.0.0.1;Database=portfolio_test;Username=test;Password=synthetic"
         };
@@ -200,7 +205,9 @@ public sealed class AdminKnowledgeImportEndpointTests
             var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, userId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                new Claim(ClaimTypes.Name, "synthetic-owner")
+                new Claim(ClaimTypes.Name, "synthetic-owner"),
+                new Claim(AdminAuthentication.MfaVerifiedClaim, "true"),
+                new Claim(AdminAuthentication.CredentialVersionClaim, "1")
             ], AdminAuthentication.CookieScheme));
             await context.SignInAsync(
                 AdminAuthentication.CookieScheme,

@@ -36,6 +36,7 @@ if (adminAvailability.ReasonCode == AdminOptions.IncompleteConfigurationReasonCo
 
 app.UseExceptionHandler();
 app.UseRouting();
+app.UseAdminProxySecurity(adminOptions, adminAvailability);
 app.UseCallbackOriginValidation(adminOptions, adminAvailability);
 app.UseAuthentication();
 app.UseAdminCookieAuthentication(adminAvailability);

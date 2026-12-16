@@ -1,7 +1,7 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 4
+    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 5
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
@@ -109,7 +109,9 @@ BEGIN
     IF has_schema_privilege('knowledge_test_reader', 'administration', 'USAGE')
        OR has_table_privilege('knowledge_test_reader', 'administration.admin_sessions', 'SELECT')
        OR has_table_privilege('knowledge_test_reader', 'administration.idempotency_records', 'SELECT')
-       OR has_table_privilege('knowledge_test_reader', 'administration.audit_events', 'SELECT') THEN
+       OR has_table_privilege('knowledge_test_reader', 'administration.audit_events', 'SELECT')
+       OR has_table_privilege('knowledge_test_reader', 'administration.mfa_challenges', 'SELECT')
+       OR has_table_privilege('knowledge_test_reader', 'administration.mfa_owner_state', 'SELECT') THEN
         RAISE EXCEPTION 'Public reader can access administration records';
     END IF;
 END $$;

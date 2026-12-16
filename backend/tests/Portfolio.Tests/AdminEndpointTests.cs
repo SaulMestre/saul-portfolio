@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
@@ -92,10 +93,16 @@ public sealed class AdminEndpointTests
         using var response = await client.SendAsync(callback);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal($"http://127.0.0.1:3000/{locale}/admin", response.Headers.Location?.ToString());
+        Assert.Equal($"http://127.0.0.1:3000/{locale}/admin/mfa", response.Headers.Location?.ToString());
         Assert.False(string.IsNullOrWhiteSpace(provider.CodeVerifier));
         Assert.True(provider.RevocationAttempted);
-        Assert.Single(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+        Assert.Empty(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+        Assert.Contains(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("portfolio.admin.mfa=", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -155,6 +162,57 @@ public sealed class AdminEndpointTests
     }
 
     [Fact]
+    public async Task PendingGitHubIdentityRequiresFreshMfaBeforeAFullSessionIsIssued()
+    {
+        var provider = new FakeGitHubHandler(revokeSuccessfully: true);
+        using var providerClient = new HttpClient(provider, disposeHandler: false);
+        await using var app = await StartTestApp(providerClient);
+        using var client = CreateClient(app);
+        using var challenge = await client.GetAsync("/api/admin/auth/github?locale=en");
+        var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
+        var state = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query)["state"]
+            .ToString();
+        using var callback = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/signin-github?code=synthetic-code&state={Uri.EscapeDataString(state)}");
+        callback.Headers.Add("Cookie", GetOAuthCookies(challenge));
+        using var callbackResponse = await client.SendAsync(callback);
+        var pendingCookie = GetCookie(callbackResponse, "portfolio.admin.mfa");
+
+        using var denied = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        denied.Headers.Add("Cookie", pendingCookie);
+        using var deniedResponse = await client.SendAsync(denied);
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedResponse.StatusCode);
+
+        using var challengeRequest = new HttpRequestMessage(
+            HttpMethod.Get,
+            "/api/admin/auth/mfa/challenge");
+        challengeRequest.Headers.Add("Cookie", pendingCookie);
+        using var challengeResponse = await client.SendAsync(challengeRequest);
+        challengeResponse.EnsureSuccessStatusCode();
+        using var challengeBody = JsonDocument.Parse(await challengeResponse.Content.ReadAsStringAsync());
+        var requestToken = challengeBody.RootElement.GetProperty("requestToken").GetString();
+        var antiforgeryCookie = GetCookieByPrefix(challengeResponse, ".AspNetCore.Antiforgery");
+        var code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(SyntheticMfaOptions().Secret!))
+            .ComputeTotp(DateTime.UtcNow);
+        using var verify = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/mfa/verify")
+        {
+            Content = JsonContent.Create(new { code })
+        };
+        verify.Headers.Add("Cookie", $"{pendingCookie}; {antiforgeryCookie}");
+        verify.Headers.Add("Origin", "http://127.0.0.1:3000");
+        verify.Headers.Add(AdminRequestSecurity.AntiforgeryHeaderName, requestToken);
+
+        using var verified = await client.SendAsync(verify);
+
+        Assert.Equal(HttpStatusCode.NoContent, verified.StatusCode);
+        Assert.Contains(
+            verified.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
+        Assert.Single(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+    }
+
+    [Fact]
     public async Task AnonymousSessionRequestIsUnauthorizedAndNotCached()
     {
         await using var app = await StartTestApp();
@@ -173,6 +231,21 @@ public sealed class AdminEndpointTests
         await using var app = await StartTestApp();
         using var client = CreateClient(app);
         using var signIn = await client.GetAsync("/test/sign-in/654321");
+        var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        request.Headers.Add("Cookie", sessionCookie);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task LegacyGitHubOnlySessionCannotReadTheSessionEndpoint()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var signIn = await client.GetAsync("/test/sign-in-legacy");
         var sessionCookie = GetCookie(signIn, "portfolio.admin.session");
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
         request.Headers.Add("Cookie", sessionCookie);
@@ -293,6 +366,8 @@ public sealed class AdminEndpointTests
         builder.Services.AddSingleton<FakeAdminAuditStore>();
         builder.Services.AddSingleton<IAdminAuditStore>(
             services => services.GetRequiredService<FakeAdminAuditStore>());
+        builder.Services.RemoveAll<IAdminMfaStore>();
+        builder.Services.AddSingleton<IAdminMfaStore, FakeAdminMfaStore>();
         if (providerClient is not null)
         {
             builder.Services.PostConfigure<OAuthOptions>(
@@ -314,6 +389,21 @@ public sealed class AdminEndpointTests
             var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, userId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new Claim(ClaimTypes.Name, "synthetic-owner"),
+                new Claim(AdminAuthentication.MfaVerifiedClaim, "true"),
+                new Claim(AdminAuthentication.CredentialVersionClaim, "1")
+            ], AdminAuthentication.CookieScheme));
+            await context.SignInAsync(
+                AdminAuthentication.CookieScheme,
+                principal,
+                new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow });
+            return Results.NoContent();
+        });
+        app.MapGet("/test/sign-in-legacy", async (HttpContext context) =>
+        {
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, "123456"),
                 new Claim(ClaimTypes.Name, "synthetic-owner")
             ], AdminAuthentication.CookieScheme));
             await context.SignInAsync(
@@ -343,8 +433,15 @@ public sealed class AdminEndpointTests
             OwnerUserId = "123456",
             CallbackUrl = "http://127.0.0.1:5080/signin-github"
         },
+        Mfa = SyntheticMfaOptions(),
         FrontendOrigin = "http://127.0.0.1:3000",
         DatabaseConnection = "Host=127.0.0.1;Database=portfolio_test;Username=test;Password=synthetic"
+    };
+
+    private static AdminMfaOptions SyntheticMfaOptions() => new()
+    {
+        Secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+        CredentialVersion = 1
     };
 
     private static string GetCookie(HttpResponseMessage response, string name)
@@ -426,6 +523,18 @@ public sealed class AdminEndpointTests
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
+    }
+
+    private sealed class FakeAdminMfaStore : IAdminMfaStore
+    {
+        public Task CreateChallengeAsync(
+            AdminMfaChallenge challenge,
+            CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<AdminMfaAttemptResult> CompleteAttemptAsync(
+            AdminMfaAttempt attempt,
+            CancellationToken cancellationToken) => Task.FromResult(
+                new AdminMfaAttemptResult(AdminMfaAttemptStatus.Succeeded));
     }
 
     private sealed class FakeAdminTicketStore : IAdminTicketStore

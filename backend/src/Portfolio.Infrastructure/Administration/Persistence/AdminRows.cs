@@ -10,6 +10,27 @@ public sealed class AdministratorSessionRow
     public DateTimeOffset AbsoluteExpiresAt { get; set; }
 }
 
+public sealed class MfaChallengeRow
+{
+    public string ChallengeKeyHash { get; set; } = "";
+    public long OwnerGitHubId { get; set; }
+    public int CredentialVersion { get; set; }
+    public DateTimeOffset IssuedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ConsumedAt { get; set; }
+}
+
+public sealed class MfaOwnerStateRow
+{
+    public long OwnerGitHubId { get; set; }
+    public int CredentialVersion { get; set; }
+    public long? LastAcceptedTimeStep { get; set; }
+    public int FailedAttempts { get; set; }
+    public DateTimeOffset? FailureWindowStartedAt { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class IdempotencyRecordRow
 {
     public Guid RecordId { get; set; }

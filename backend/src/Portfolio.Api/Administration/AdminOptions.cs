@@ -12,21 +12,34 @@ public sealed record AdminOptions
 
     public bool Enabled { get; init; }
     public bool AuditRetentionEnabled { get; init; }
+    public bool HostedMode { get; init; }
     public AdminGitHubOptions GitHub { get; init; } = new();
+    public AdminMfaOptions Mfa { get; init; } = new();
     public string? FrontendOrigin { get; init; }
+    public string? ProxySharedSecret { get; init; }
     public string? DatabaseConnection { get; init; }
     internal bool HasInvalidEnabledSetting { get; init; }
+    internal bool HasInvalidHostedModeSetting { get; init; }
 
     public static AdminOptions Bind(IConfiguration configuration)
     {
         var section = configuration.GetSection(SectionName);
         var enabledValue = section["Enabled"];
         var enabledIsValid = bool.TryParse(enabledValue, out var enabled);
+        var hostedValue = section["HostedMode"];
+        var hosted = false;
+        var hostedIsValid = hostedValue is null || bool.TryParse(hostedValue, out hosted);
+        var versionIsValid = int.TryParse(
+            section["Mfa:CredentialVersion"],
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var credentialVersion);
 
         return new AdminOptions
         {
             Enabled = enabledIsValid && enabled,
             AuditRetentionEnabled = bool.TryParse(section["AuditRetentionEnabled"], out var retentionEnabled) && retentionEnabled,
+            HostedMode = hostedIsValid && hostedValue is not null && hosted,
             GitHub = new AdminGitHubOptions
             {
                 ClientId = section["GitHub:ClientId"],
@@ -34,9 +47,16 @@ public sealed record AdminOptions
                 OwnerUserId = section["GitHub:OwnerUserId"],
                 CallbackUrl = section["GitHub:CallbackUrl"]
             },
+            Mfa = new AdminMfaOptions
+            {
+                Secret = section["Mfa:Secret"],
+                CredentialVersion = versionIsValid ? credentialVersion : 0
+            },
             FrontendOrigin = section["FrontendOrigin"],
+            ProxySharedSecret = section["ProxySharedSecret"],
             DatabaseConnection = section["DatabaseConnection"],
-            HasInvalidEnabledSetting = enabledValue is not null && !enabledIsValid
+            HasInvalidEnabledSetting = enabledValue is not null && !enabledIsValid,
+            HasInvalidHostedModeSetting = !hostedIsValid
         };
     }
 
@@ -47,7 +67,7 @@ public sealed record AdminOptions
             return new AdminAvailability(false, DisabledReasonCode);
         }
 
-        if (HasInvalidEnabledSetting || !HasCompleteConfiguration())
+        if (HasInvalidEnabledSetting || HasInvalidHostedModeSetting || !HasCompleteConfiguration())
         {
             return new AdminAvailability(false, IncompleteConfigurationReasonCode);
         }
@@ -60,9 +80,36 @@ public sealed record AdminOptions
         !string.IsNullOrWhiteSpace(GitHub.ClientSecret) &&
         long.TryParse(GitHub.OwnerUserId, NumberStyles.None, CultureInfo.InvariantCulture, out var ownerId) &&
         ownerId > 0 &&
-        IsLoopbackUrl(GitHub.CallbackUrl, "/signin-github") &&
-        IsLoopbackOrigin(FrontendOrigin) &&
+        HasValidMfaConfiguration() &&
+        HasValidTransportConfiguration() &&
         IsValidDatabaseConnection(DatabaseConnection);
+
+    private bool HasValidMfaConfiguration() =>
+        Mfa.CredentialVersion > 0 &&
+        Mfa.Secret is { Length: >= 32 and <= 128 } &&
+        Mfa.Secret.All(character => character is >= 'A' and <= 'Z' or >= '2' and <= '7');
+
+    private bool HasValidTransportConfiguration()
+    {
+        if (!HostedMode)
+        {
+            return IsLoopbackUrl(GitHub.CallbackUrl, "/signin-github") &&
+                IsLoopbackOrigin(FrontendOrigin);
+        }
+
+        return TryGetHttpsOrigin(FrontendOrigin, out var frontendOrigin) &&
+            Uri.TryCreate(GitHub.CallbackUrl, UriKind.Absolute, out var callback) &&
+            callback.Scheme == Uri.UriSchemeHttps &&
+            string.IsNullOrEmpty(callback.UserInfo) &&
+            string.Equals(callback.AbsolutePath, "/signin-github", StringComparison.Ordinal) &&
+            string.IsNullOrEmpty(callback.Query) &&
+            string.IsNullOrEmpty(callback.Fragment) &&
+            string.Equals(
+                callback.GetLeftPart(UriPartial.Authority),
+                frontendOrigin,
+                StringComparison.Ordinal) &&
+            ProxySharedSecret is { Length: >= 32 };
+    }
 
     private static bool IsValidDatabaseConnection(string? value)
     {
@@ -113,6 +160,24 @@ public sealed record AdminOptions
         uri = null;
         return false;
     }
+
+    private static bool TryGetHttpsOrigin(string? value, out string? origin)
+    {
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+            uri.Scheme == Uri.UriSchemeHttps &&
+            string.IsNullOrEmpty(uri.UserInfo) &&
+            uri.AbsolutePath == "/" &&
+            string.IsNullOrEmpty(uri.Query) &&
+            string.IsNullOrEmpty(uri.Fragment) &&
+            string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.Ordinal))
+        {
+            origin = value;
+            return true;
+        }
+
+        origin = null;
+        return false;
+    }
 }
 
 public sealed record AdminGitHubOptions
@@ -121,6 +186,12 @@ public sealed record AdminGitHubOptions
     public string? ClientSecret { get; init; }
     public string? OwnerUserId { get; init; }
     public string? CallbackUrl { get; init; }
+}
+
+public sealed record AdminMfaOptions
+{
+    public string? Secret { get; init; }
+    public int CredentialVersion { get; init; }
 }
 
 public sealed record AdminAvailability(bool IsAvailable, string? ReasonCode);

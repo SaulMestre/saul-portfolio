@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Portfolio.Application.Administration;
 using Portfolio.Infrastructure.Administration;
@@ -15,9 +16,13 @@ namespace Portfolio.Api.Administration;
 public static class AdminAuthentication
 {
     public const string CookieScheme = "PortfolioAdminCookie";
+    public const string PendingCookieScheme = "PortfolioAdminPendingCookie";
     public const string GitHubScheme = "PortfolioAdminGitHub";
     public const string OwnerPolicy = "PortfolioAdminOwner";
     public const string LocaleProperty = "portfolio_admin_locale";
+    public const string ChallengeKeyClaim = "portfolio_mfa_challenge";
+    public const string MfaVerifiedClaim = "portfolio_mfa_verified";
+    public const string CredentialVersionClaim = "portfolio_mfa_credential_version";
 
     private const string CallbackPath = "/signin-github";
     private const string LocaleCookieName = "portfolio.admin.oauth.locale";
@@ -47,16 +52,26 @@ public static class AdminAuthentication
         builder.Services.AddSingleton<Microsoft.AspNetCore.Authentication.Cookies.ITicketStore>(
             services => services.GetRequiredService<AdminTicketStoreAdapter>());
         builder.Services.AddSingleton<IAdminAuditStore, PostgresAdminAuditStore>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<IAdminMfaStore, PostgresAdminMfaStore>();
+        builder.Services.AddSingleton<IAdminTotpVerifier>(
+            _ => new OtpNetAdminTotpVerifier(adminOptions.Mfa.Secret!));
+        builder.Services.AddSingleton<AdminMfaService>();
         builder.Services.AddAuthorization(options =>
             options.AddPolicy(OwnerPolicy, policy =>
                 policy.AddAuthenticationSchemes(CookieScheme)
                     .RequireAuthenticatedUser()
                     .RequireClaim(ClaimTypes.NameIdentifier, ownerId.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture))));
+                        System.Globalization.CultureInfo.InvariantCulture))
+                    .RequireClaim(MfaVerifiedClaim, "true")
+                    .RequireClaim(
+                        CredentialVersionClaim,
+                        adminOptions.Mfa.CredentialVersion.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture))));
         builder.Services
             .AddAuthentication(options =>
             {
-                options.DefaultSignInScheme = CookieScheme;
+                options.DefaultSignInScheme = PendingCookieScheme;
                 options.DefaultChallengeScheme = GitHubScheme;
             })
             .AddCookie(CookieScheme, options =>
@@ -66,7 +81,9 @@ public static class AdminAuthentication
                 options.Cookie.IsEssential = true;
                 options.Cookie.Path = "/";
                 options.Cookie.SameSite = SameSiteMode.Lax;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.Cookie.SecurePolicy = adminOptions.HostedMode
+                    ? CookieSecurePolicy.Always
+                    : CookieSecurePolicy.SameAsRequest;
                 options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
                 options.SlidingExpiration = true;
                 options.Events.OnRedirectToLogin = context =>
@@ -81,6 +98,29 @@ public static class AdminAuthentication
                         context.HttpContext,
                         "owner_only",
                         StatusCodes.Status403Forbidden);
+            })
+            .AddCookie(PendingCookieScheme, options =>
+            {
+                options.Cookie.Name = "portfolio.admin.mfa";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.IsEssential = true;
+                options.Cookie.Path = "/api/admin/auth/mfa";
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = adminOptions.HostedMode
+                    ? CookieSecurePolicy.Always
+                    : CookieSecurePolicy.SameAsRequest;
+                options.ExpireTimeSpan = AdminMfaService.ChallengeLifetime;
+                options.SlidingExpiration = false;
+                options.Events.OnRedirectToLogin = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRedirectToAccessDenied = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                };
             })
             .AddOAuth(GitHubScheme, options => ConfigureGitHubOAuth(options, adminOptions));
         builder.Services.AddOptions<CookieAuthenticationOptions>(CookieScheme)
@@ -230,7 +270,7 @@ public static class AdminAuthentication
         options.AuthorizationEndpoint = "https://github.com/login/oauth/authorize";
         options.TokenEndpoint = "https://github.com/login/oauth/access_token";
         options.UserInformationEndpoint = "https://api.github.com/user";
-        options.SignInScheme = CookieScheme;
+        options.SignInScheme = PendingCookieScheme;
         options.SaveTokens = false;
         options.UsePkce = true;
         options.Scope.Clear();
@@ -258,12 +298,12 @@ public static class AdminAuthentication
             return Task.CompletedTask;
         };
         options.Events.OnCreatingTicket = context =>
-            ValidateAndRevokeProviderTokenAsync(context, adminOptions);
+            ValidateRevokeAndCreateChallengeAsync(context, adminOptions);
         options.Events.OnTicketReceived = context => AuditSignInAsync(context);
         options.Events.OnRemoteFailure = context => HandleRemoteFailureAsync(context, adminOptions);
     }
 
-    private static async Task ValidateAndRevokeProviderTokenAsync(
+    private static async Task ValidateRevokeAndCreateChallengeAsync(
         OAuthCreatingTicketContext context,
         AdminOptions adminOptions)
     {
@@ -291,8 +331,19 @@ public static class AdminAuthentication
             ClaimTypes.NameIdentifier,
             result.Identity.UserId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         identity.AddClaim(new Claim(ClaimTypes.Name, result.Identity.Login));
+        var challenge = await context.HttpContext.RequestServices
+            .GetRequiredService<AdminMfaService>()
+            .IssueChallengeAsync(
+                result.Identity.UserId,
+                adminOptions.Mfa.CredentialVersion,
+                context.HttpContext.RequestAborted);
+        identity.AddClaim(new Claim(ChallengeKeyClaim, challenge.ChallengeKey));
+        identity.AddClaim(new Claim(
+            CredentialVersionClaim,
+            adminOptions.Mfa.CredentialVersion.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)));
         context.Properties.IssuedUtc = DateTimeOffset.UtcNow;
-        context.Properties.ExpiresUtc = context.Properties.IssuedUtc.Value.AddMinutes(30);
+        context.Properties.ExpiresUtc = challenge.ExpiresAt;
         context.Properties.IsPersistent = false;
     }
 
@@ -330,7 +381,7 @@ public static class AdminAuthentication
                 DateTimeOffset.UtcNow,
                 actorId,
                 "sign_in",
-                "succeeded",
+                "mfa_pending",
                 null,
                 null,
                 null),

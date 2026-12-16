@@ -68,7 +68,7 @@ run_sql "$database/tests/verify.sql"
 docker exec "$container" createdb -U postgres portfolio_knowledge_clean
 docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 < "$migration_sql"
 docker exec -i "$container" psql -X -U postgres -d portfolio_knowledge_clean -v ON_ERROR_STOP=1 -c \
-    'DO $$ BEGIN IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 4 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION '\''Clean install failed'\''; END IF; END $$;'
+    'DO $$ BEGIN IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 5 OR EXISTS (SELECT 1 FROM knowledge.published_chunks) THEN RAISE EXCEPTION '\''Clean install failed'\''; END IF; END $$;'
 
 if [ "$#" -gt 0 ]; then
     operator_password="$(openssl rand -hex 24)"
@@ -86,6 +86,8 @@ GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings TO kn
 GRANT USAGE ON SCHEMA administration TO knowledge_test_operator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON administration.admin_sessions TO knowledge_test_operator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON administration.idempotency_records TO knowledge_test_operator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON administration.mfa_challenges TO knowledge_test_operator;
+GRANT SELECT, INSERT, UPDATE, DELETE ON administration.mfa_owner_state TO knowledge_test_operator;
 GRANT SELECT, INSERT ON administration.audit_events TO knowledge_test_operator;
 GRANT EXECUTE ON FUNCTION administration.prune_audit_events() TO knowledge_test_operator;
 SQL
