@@ -129,7 +129,9 @@ available until reviewed derived projections replace it with verified parity.
 B1 adds bounded UTF-8 Markdown/text import, deterministic
 chunking and a native lexical index. B2 coordinates review, explicit publication
 with indexing, staged reindexing and retraction in Application. No public
-retrieval or document-management transport is enabled. Feature 007 provides
+retrieval or document-management transport is enabled. T008 adds an internal
+shared bounded lexical search/fetch capability over the restricted published
+view; semantic retrieval remains unevaluated and disabled. Feature 007 provides
 local/CI administrator authentication, protected document import/review and
 protected publish/reindex/retract operations; no embedding model has been
 provisioned.
@@ -162,3 +164,7 @@ server-side authorization. Define visitor-data retention before persistence.
 Render is the proposed deployment platform. Initial deployment should use the
 fewest services consistent with rendering and runtime requirements. CI must
 validate the actual builds and tests before application changes are merged.
+
+## Conversational assistant (feature 010)
+
+The assistant is disabled by default. The Application layer owns provider-neutral ports (`ILanguageModelProvider`, `IEmbeddingProvider`), their request/result/failure/usage contracts, `AiProviderSelector`, `ConversationService`, session abstractions and `IEvidenceRetriever` (lexical today; semantic retrieval, feature 006 T009, remains pending). Infrastructure holds the in-memory session store; concrete provider adapters will be Infrastructure classes registered in the composition root. No adapter exists yet, so production reports `available: false`. Providers and models are selected by `Conversation:LanguageModel:*` and `Conversation:Embeddings:*`, independently. The Next.js app exposes same-origin proxy routes that authenticate to the API with a server-only bearer token. See `specs/010-web-conversational-assistant/` and `docs/security/chat-threat-model.md`.

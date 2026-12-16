@@ -1,0 +1,119 @@
+.conversation {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.conversation-entries {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-entry {
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+}
+
+.conversation-entry[data-role="user"] {
+  background: var(--ui-surface-muted);
+}
+
+.conversation-speaker {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.conversation-text {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.conversation-sources {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--ui-muted);
+  font-size: var(--ui-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.conversation-sources a {
+  color: var(--ui-accent);
+  text-underline-offset: 0.2em;
+}
+
+.conversation-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 1rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-background);
+  color: var(--ui-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.conversation-field::placeholder {
+  color: var(--ui-muted);
+}
+
+.conversation-field:disabled {
+  opacity: 0.7;
+}
+
+.conversation-actions,
+.conversation-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.conversation-actions {
+  margin-top: 0.75rem;
+}
+
+.conversation-suggestion {
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+
+.conversation-suggestion:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+  color: var(--ui-text);
+}
+
+.conversation-status,
+.conversation-error {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: var(--ui-text-sm);
+}
+
+.conversation-status:empty {
+  display: none;
+}
+
+.conversation-error {
+  color: var(--ui-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation *,
+  .conversation *::before,
+  .conversation *::after {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}

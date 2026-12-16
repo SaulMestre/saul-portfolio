@@ -82,6 +82,7 @@ GRANT CONNECT ON DATABASE portfolio_knowledge_clean TO knowledge_test_operator, 
 GRANT USAGE ON SCHEMA knowledge TO knowledge_test_operator, knowledge_test_public;
 GRANT SELECT, INSERT, UPDATE ON knowledge.documents, knowledge.revisions TO knowledge_test_operator;
 GRANT SELECT, INSERT ON knowledge.chunks TO knowledge_test_operator;
+GRANT SELECT, INSERT ON knowledge.embedding_generations, knowledge.embeddings TO knowledge_test_operator;
 GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings TO knowledge_test_public;
 GRANT USAGE ON SCHEMA administration TO knowledge_test_operator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON administration.admin_sessions TO knowledge_test_operator;

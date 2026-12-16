@@ -32,8 +32,12 @@ class SpecKitTests(unittest.TestCase):
 
     def test_feature_workflow(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            shutil.copytree(ROOT / ".specify", root / ".specify")
+            root = Path(directory).resolve()
+            shutil.copytree(
+                ROOT / ".specify",
+                root / ".specify",
+                ignore=shutil.ignore_patterns("feature.json", "__pycache__"),
+            )
             env = {key: value for key, value in os.environ.items()
                    if not key.startswith("SPECIFY_")}
             env.update(SPECIFY_INIT_DIR=str(root), SPECIFY_FEATURE_NO_PERSIST="1",

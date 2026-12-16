@@ -23,7 +23,7 @@ public enum KnowledgeRetractionOutcome
 
 // Internal operator use cases. A future transport must authenticate and authorize
 // the owner before invoking any command or returning review content.
-public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store)
+public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store, IKnowledgeEmbeddingIndexer? embeddings = null)
 {
     public Task<KnowledgeDocumentPage> ListSummariesAsync(
         KnowledgeDocumentCursor? cursor,
@@ -58,6 +58,11 @@ public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store)
         }
 
         if (review.IndexedAt is null && !await new KnowledgeIngestion(store).IndexAsync(revisionId, cancellationToken))
+        {
+            return KnowledgePublicationOutcome.IndexingRejected;
+        }
+
+        if (embeddings is not null && !await embeddings.IndexAsync(review.Revision, cancellationToken))
         {
             return KnowledgePublicationOutcome.IndexingRejected;
         }

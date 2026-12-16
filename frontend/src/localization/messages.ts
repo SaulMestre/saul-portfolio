@@ -24,6 +24,36 @@ type Messages = {
   questionExamples: readonly string[];
   questionLabel: string;
   questionUnavailable: string;
+  questionChecking: string;
+  conversationSend: string;
+  conversationSending: string;
+  conversationCancel: string;
+  conversationCancelled: string;
+  conversationRetry: string;
+  conversationReset: string;
+  conversationResetDone: string;
+  conversationYou: string;
+  conversationAssistant: string;
+  conversationHistoryLabel: string;
+  conversationSourcesLabel: string;
+  conversationSuggestionsLabel: string;
+  conversationBusyRetry: string;
+  conversationBusyRetryOne: string;
+  conversationOutcomes: Record<
+    "insufficient_knowledge" | "out_of_scope" | "restricted" | "unavailable",
+    string
+  >;
+  conversationFailures: Record<
+    | "invalid_request"
+    | "message_too_large"
+    | "session_expired"
+    | "request_in_progress"
+    | "rate_limited"
+    | "busy"
+    | "unavailable"
+    | "timeout",
+    string
+  >;
   featuredProjectsHeading: string;
   featuredProjectsEmpty: string;
   featuredProjectsUnavailable: string;
@@ -171,6 +201,38 @@ export const messages = {
     ],
     questionLabel: "¿Qué quieres saber sobre mí?",
     questionUnavailable: "El asistente todavía no está disponible.",
+    questionChecking: "Comprobando la disponibilidad del asistente…",
+    conversationSend: "Enviar",
+    conversationSending: "Esperando la respuesta…",
+    conversationCancel: "Cancelar",
+    conversationCancelled: "Solicitud cancelada. Puedes reintentarla o editar tu pregunta.",
+    conversationRetry: "Reintentar",
+    conversationReset: "Empezar de nuevo",
+    conversationResetDone: "Conversación borrada.",
+    conversationYou: "Tú",
+    conversationAssistant: "Asistente",
+    conversationHistoryLabel: "Conversación",
+    conversationSourcesLabel: "Fuentes",
+    conversationSuggestionsLabel: "Preguntas sugeridas",
+    conversationBusyRetry: "Inténtalo de nuevo en {seconds} segundos.",
+    conversationBusyRetryOne: "Inténtalo de nuevo en 1 segundo.",
+    conversationOutcomes: {
+      insufficient_knowledge:
+        "No tengo suficiente información publicada para responder a esto con fiabilidad.",
+      out_of_scope: "Esa pregunta queda fuera de lo que este asistente puede tratar.",
+      restricted: "No puedo ayudar con esa solicitud.",
+      unavailable: "El asistente no está disponible en este momento.",
+    },
+    conversationFailures: {
+      invalid_request: "No se pudo enviar la pregunta. Revísala e inténtalo de nuevo.",
+      message_too_large: "La pregunta es demasiado larga. Acórtala e inténtalo de nuevo.",
+      session_expired: "La conversación ha caducado. Reintenta para empezar una nueva.",
+      request_in_progress: "La pregunta anterior todavía se está procesando. Espera un momento.",
+      rate_limited: "Hay demasiadas solicitudes. Espera un momento antes de volver a intentarlo.",
+      busy: "El asistente está ocupado ahora mismo.",
+      unavailable: "El asistente no está disponible en este momento.",
+      timeout: "La respuesta ha tardado demasiado. Puedes reintentarlo.",
+    },
     featuredProjectsHeading: "Proyectos destacados",
     featuredProjectsEmpty: "Los proyectos se publicarán próximamente.",
     featuredProjectsUnavailable: "Los proyectos no están disponibles en este momento.",
@@ -320,6 +382,37 @@ export const messages = {
     ],
     questionLabel: "What would you like to know about me?",
     questionUnavailable: "The assistant is not available yet.",
+    questionChecking: "Checking assistant availability…",
+    conversationSend: "Send",
+    conversationSending: "Waiting for the answer…",
+    conversationCancel: "Cancel",
+    conversationCancelled: "Request cancelled. You can retry or edit your question.",
+    conversationRetry: "Retry",
+    conversationReset: "Start over",
+    conversationResetDone: "Conversation cleared.",
+    conversationYou: "You",
+    conversationAssistant: "Assistant",
+    conversationHistoryLabel: "Conversation",
+    conversationSourcesLabel: "Sources",
+    conversationSuggestionsLabel: "Suggested questions",
+    conversationBusyRetry: "Try again in {seconds} seconds.",
+    conversationBusyRetryOne: "Try again in 1 second.",
+    conversationOutcomes: {
+      insufficient_knowledge: "I do not have enough published information to answer this reliably.",
+      out_of_scope: "That question is outside what this assistant can discuss.",
+      restricted: "I cannot help with that request.",
+      unavailable: "The assistant is not available right now.",
+    },
+    conversationFailures: {
+      invalid_request: "The question could not be sent. Check it and try again.",
+      message_too_large: "The question is too long. Shorten it and try again.",
+      session_expired: "The conversation expired. Retry to start a new one.",
+      request_in_progress: "The previous question is still being processed. Wait a moment.",
+      rate_limited: "There are too many requests. Wait a moment before trying again.",
+      busy: "The assistant is busy right now.",
+      unavailable: "The assistant is not available right now.",
+      timeout: "The answer took too long. You can retry.",
+    },
     featuredProjectsHeading: "Featured projects",
     featuredProjectsEmpty: "Projects will be published soon.",
     featuredProjectsUnavailable: "Projects are currently unavailable.",
