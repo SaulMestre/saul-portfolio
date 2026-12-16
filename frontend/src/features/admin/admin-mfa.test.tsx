@@ -104,6 +104,40 @@ describe("Admin MFA", () => {
     expect(screen.queryByText("must-not-render")).toBeNull();
   });
 
+  it("allows retry after an incorrect code without granting a session", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          expiresAt: "2026-12-10T18:05:00+00:00",
+          requestToken: "synthetic-csrf",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ code: "mfa_code_invalid" }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AdminMfa locale="en" apiBaseUrl="http://127.0.0.1:5080" />);
+    const input = screen.getByLabelText("Authentication code");
+    await waitFor(() => expect(input.hasAttribute("disabled")).toBe(false));
+
+    fireEvent.change(input, { target: { value: "123456" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(await screen.findByText(/That code is not valid/)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    await waitFor(() => expect(input.hasAttribute("disabled")).toBe(false));
+
+    fireEvent.change(input, { target: { value: "012345" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/en/admin"));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it("shows recovery guidance when the pending challenge is unavailable", async () => {
     vi.stubGlobal(
       "fetch",

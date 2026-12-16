@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Builder;
@@ -179,10 +180,7 @@ public sealed class AdminEndpointTests
         using var callbackResponse = await client.SendAsync(callback);
         var pendingCookie = GetCookie(callbackResponse, "portfolio.admin.mfa");
 
-        using var denied = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
-        denied.Headers.Add("Cookie", pendingCookie);
-        using var deniedResponse = await client.SendAsync(denied);
-        Assert.Equal(HttpStatusCode.Unauthorized, deniedResponse.StatusCode);
+        await AssertProtectedRoutesDeniedAsync(client, pendingCookie, HttpStatusCode.Unauthorized);
 
         using var challengeRequest = new HttpRequestMessage(
             HttpMethod.Get,
@@ -253,6 +251,7 @@ public sealed class AdminEndpointTests
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await AssertProtectedRoutesDeniedAsync(client, sessionCookie, HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -273,6 +272,7 @@ public sealed class AdminEndpointTests
         after.Headers.Add("Cookie", sessionCookie);
         using var rejected = await client.SendAsync(after);
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        await AssertProtectedRoutesDeniedAsync(client, sessionCookie, HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -453,8 +453,49 @@ public sealed class AdminEndpointTests
                 new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow });
             return Results.NoContent();
         });
+        // Test-only token endpoint: exercise authorization after the request passes CSRF.
+        app.MapGet("/api/admin/test/antiforgery", (HttpContext context, IAntiforgery antiforgery) =>
+            Results.Ok(new { requestToken = antiforgery.GetAndStoreTokens(context).RequestToken }));
         await app.StartAsync();
         return app;
+    }
+
+    private static async Task AssertProtectedRoutesDeniedAsync(
+        HttpClient client,
+        string sessionCookie,
+        HttpStatusCode expectedStatus)
+    {
+        using var tokenRequest = new HttpRequestMessage(HttpMethod.Get, "/api/admin/test/antiforgery");
+        tokenRequest.Headers.Add("Cookie", sessionCookie);
+        using var tokenResponse = await client.SendAsync(tokenRequest);
+        tokenResponse.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync());
+        var token = body.RootElement.GetProperty("requestToken").GetString();
+        var antiforgeryCookie = GetCookieByPrefix(tokenResponse, ".AspNetCore.Antiforgery");
+        var documentPath = $"/api/admin/knowledge/documents/{Guid.NewGuid()}";
+        var revisionPath = $"{documentPath}/revisions/{Guid.NewGuid()}";
+        (HttpMethod Method, string Path)[] routes =
+        [
+            (HttpMethod.Get, "/api/admin/auth/session"),
+            (HttpMethod.Post, "/api/admin/auth/logout"),
+            (HttpMethod.Get, "/api/admin/knowledge/documents"),
+            (HttpMethod.Post, "/api/admin/knowledge/documents"),
+            (HttpMethod.Get, revisionPath),
+            (HttpMethod.Post, $"{revisionPath}/publish"),
+            (HttpMethod.Post, $"{revisionPath}/reindex"),
+            (HttpMethod.Post, $"{documentPath}/retract")
+        ];
+
+        foreach (var route in routes)
+        {
+            using var request = new HttpRequestMessage(route.Method, route.Path);
+            request.Headers.Add("Cookie", $"{sessionCookie}; {antiforgeryCookie}");
+            request.Headers.Add("Origin", "http://127.0.0.1:3000");
+            request.Headers.Add(AdminRequestSecurity.AntiforgeryHeaderName, token);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(expectedStatus, response.StatusCode);
+            Assert.Contains("no-store", response.Headers.CacheControl?.ToString(), StringComparison.Ordinal);
+        }
     }
 
     private static HttpClient CreateClient(WebApplication app)
