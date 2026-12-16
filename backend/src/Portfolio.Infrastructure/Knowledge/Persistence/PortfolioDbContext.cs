@@ -17,6 +17,8 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
     public DbSet<EmbeddingGenerationRow> EmbeddingGenerations => Set<EmbeddingGenerationRow>();
     public DbSet<EmbeddingRow> Embeddings => Set<EmbeddingRow>();
     public DbSet<AdministratorSessionRow> AdministratorSessions => Set<AdministratorSessionRow>();
+    public DbSet<MfaChallengeRow> MfaChallenges => Set<MfaChallengeRow>();
+    public DbSet<MfaOwnerStateRow> MfaOwnerStates => Set<MfaOwnerStateRow>();
     public DbSet<IdempotencyRecordRow> IdempotencyRecords => Set<IdempotencyRecordRow>();
     public DbSet<AuditEventRow> AuditEvents => Set<AuditEventRow>();
 
@@ -148,6 +150,49 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         sessions.Property(x => x.AbsoluteExpiresAt).HasColumnName("absolute_expires_at").HasColumnType("timestamp with time zone");
         sessions.HasIndex(x => x.IdleExpiresAt).HasDatabaseName("admin_sessions_idle_expires_at_idx");
         sessions.HasIndex(x => x.AbsoluteExpiresAt).HasDatabaseName("admin_sessions_absolute_expires_at_idx");
+
+        var mfaOwners = model.Entity<MfaOwnerStateRow>();
+        mfaOwners.ToTable("mfa_owner_state", "administration", t =>
+        {
+            t.HasCheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
+            t.HasCheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
+            t.HasCheckConstraint("mfa_owner_state_window_check",
+                "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
+        });
+        mfaOwners.HasKey(x => x.OwnerGitHubId).HasName("mfa_owner_state_pkey");
+        mfaOwners.Property(x => x.OwnerGitHubId).HasColumnName("owner_github_id").ValueGeneratedNever();
+        mfaOwners.Property(x => x.CredentialVersion).HasColumnName("credential_version");
+        mfaOwners.Property(x => x.LastAcceptedTimeStep).HasColumnName("last_accepted_time_step");
+        mfaOwners.Property(x => x.FailureTimestamps).HasColumnName("failure_timestamps")
+            .HasColumnType("timestamp with time zone[]").IsRequired();
+        mfaOwners.Property(x => x.UpdatedAt).HasColumnName("updated_at")
+            .HasColumnType("timestamp with time zone");
+
+        var mfaChallenges = model.Entity<MfaChallengeRow>();
+        mfaChallenges.ToTable("mfa_challenges", "administration", t =>
+        {
+            t.HasCheckConstraint("mfa_challenges_key_hash_check", "challenge_key_hash ~ '^[0-9a-f]{64}$'");
+            t.HasCheckConstraint("mfa_challenges_owner_check", "owner_github_id > 0");
+            t.HasCheckConstraint("mfa_challenges_version_check", "credential_version > 0");
+            t.HasCheckConstraint("mfa_challenges_lifetime_check",
+                "expires_at > issued_at AND expires_at <= issued_at + interval '5 minutes'");
+            t.HasCheckConstraint("mfa_challenges_consumed_check",
+                "consumed_at IS NULL OR consumed_at >= issued_at");
+        });
+        mfaChallenges.HasKey(x => x.ChallengeKeyHash).HasName("mfa_challenges_pkey");
+        mfaChallenges.Property(x => x.ChallengeKeyHash).HasColumnName("challenge_key_hash")
+            .HasMaxLength(64).IsRequired();
+        mfaChallenges.Property(x => x.OwnerGitHubId).HasColumnName("owner_github_id");
+        mfaChallenges.Property(x => x.CredentialVersion).HasColumnName("credential_version");
+        mfaChallenges.Property(x => x.IssuedAt).HasColumnName("issued_at")
+            .HasColumnType("timestamp with time zone");
+        mfaChallenges.Property(x => x.ExpiresAt).HasColumnName("expires_at")
+            .HasColumnType("timestamp with time zone");
+        mfaChallenges.Property(x => x.ConsumedAt).HasColumnName("consumed_at")
+            .HasColumnType("timestamp with time zone");
+        mfaChallenges.HasOne<MfaOwnerStateRow>().WithMany().HasForeignKey(x => x.OwnerGitHubId)
+            .OnDelete(DeleteBehavior.NoAction).HasConstraintName("mfa_challenges_owner_github_id_fkey");
+        mfaChallenges.HasIndex(x => x.ExpiresAt).HasDatabaseName("mfa_challenges_expires_at_idx");
 
         var idempotency = model.Entity<IdempotencyRecordRow>();
         idempotency.ToTable("idempotency_records", "administration", t =>

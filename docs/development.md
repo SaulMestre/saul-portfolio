@@ -44,14 +44,54 @@ Set the server-only PORTFOLIO_API_URL to http://localhost:5080 when starting the
 
 ## Administrator document manager
 
-Feature 007's owner-only administration is disabled by default and remains
-local/CI-only. Follow
-[`specs/007-admin-knowledge-manager/quickstart.md`](../specs/007-admin-knowledge-manager/quickstart.md)
-to configure a loopback OAuth app and disposable PostgreSQL test database.
-Keep all OAuth and database credentials outside the repository. Never enable
-the feature on a hosted environment; the separate authentication-assurance
-gate in the [administrator threat model](security/admin-threat-model.md) is
-still required.
+Features 007 and 008 provide owner-only administration, disabled by default.
+Feature 008 adds a pending GitHub OAuth session, portfolio-specific TOTP and
+a fixed same-origin proxy for hosted readiness. Follow the
+[feature 008 quickstart](../specs/008-admin-release-hardening/quickstart.md)
+and [administrator threat model](security/admin-threat-model.md).
+The feature 007 loopback setup remains applicable only with the additional MFA
+configuration below. Never enable hosted administration until the independent
+release gate passes.
+
+Local API environment (in addition to the feature 007 variables):
+
+```text
+Admin__HostedMode=false
+Admin__Mfa__Secret=<unique synthetic Base32 seed for local testing>
+Admin__Mfa__CredentialVersion=1
+Admin__AuditRetentionEnabled=false
+```
+
+Keep the authenticator seed and all OAuth/database credentials outside Git,
+logs and chat. Configure the local authenticator out of band. The browser
+must complete both GitHub OAuth and the fresh six-digit TOTP challenge before
+document operations are authorized.
+
+For a separately approved hosted release, provision these server-only
+settings; keep `Admin__Enabled=false` until migration, grants, real OAuth/TLS,
+security checks and owner sign-off are complete:
+
+| API environment | Required setting |
+| --- | --- |
+| `Admin__HostedMode` | `true` |
+| `Admin__FrontendOrigin` | Exact public HTTPS origin, no trailing slash |
+| `Admin__GitHub__CallbackUrl` | Same public HTTPS origin plus `/signin-github` |
+| `Admin__ProxySharedSecret` | Unique high-entropy secret, at least 32 characters |
+| `Admin__Mfa__Secret` | Unique per-environment Base32 authenticator seed |
+| `Admin__Mfa__CredentialVersion` | Positive monotonic credential version |
+| `Admin__DatabaseConnection` | Dedicated operator role, encrypted transport |
+
+| Frontend server environment | Required setting |
+| --- | --- |
+| `PORTFOLIO_ADMIN_ORIGIN` | Exact public frontend HTTPS origin |
+| `PORTFOLIO_ADMIN_BACKEND_URL` | Fixed trusted backend origin, HTTPS or protected private network |
+| `PORTFOLIO_ADMIN_PROXY_SECRET` | Same secret as the API proxy setting |
+
+Keep public `PORTFOLIO_API_URL` independent. No admin credential may be
+published through a client environment variable. Review durable ASP.NET
+Data Protection key storage before deployment; it is not provisioned by this
+feature. Test cookie handling and the real callback through the frontend,
+direct API denial and public availability before activation.
 
 `npm run test:e2e` starts a loopback-only synthetic admin API for browser tests.
 It uses a deterministic test cookie and synthetic documents; it does not call

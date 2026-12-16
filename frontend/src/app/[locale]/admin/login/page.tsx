@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { AdminLogin } from "../../../../features/admin/admin-login";
+import { getAdminBrowserOrigin } from "../../../../features/admin/admin-origin";
 import { isLocale } from "../../../../localization/messages";
 
 export const dynamic = "force-dynamic";
@@ -13,30 +14,13 @@ export default async function AdminLoginPage({ params, searchParams }: AdminLogi
   const [{ locale }, query] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();
 
-  const authStartUrl = createAuthStartUrl(process.env.PORTFOLIO_API_URL, locale);
+  const adminOrigin = getAdminBrowserOrigin(
+    process.env.PORTFOLIO_ADMIN_ORIGIN,
+    process.env.PORTFOLIO_API_URL,
+  );
+  const authStartUrl = adminOrigin
+    ? new URL(`/api/admin/auth/github?locale=${locale}`, adminOrigin).toString()
+    : null;
   const error = Array.isArray(query.error) ? query.error[0] : query.error;
   return <AdminLogin locale={locale} authStartUrl={authStartUrl} error={error} />;
-}
-
-function createAuthStartUrl(apiBaseUrl: string | undefined, locale: string): string | null {
-  if (!apiBaseUrl) return null;
-
-  try {
-    const apiUrl = new URL(apiBaseUrl);
-    if (
-      (apiUrl.protocol !== "http:" && apiUrl.protocol !== "https:") ||
-      apiUrl.username ||
-      apiUrl.password
-    ) {
-      return null;
-    }
-
-    apiUrl.pathname = "/api/admin/auth/github";
-    apiUrl.search = new URLSearchParams({ locale }).toString();
-    apiUrl.hash = "";
-    return apiUrl.toString();
-  } catch (error: unknown) {
-    if (!(error instanceof TypeError)) throw error;
-    return null;
-  }
 }

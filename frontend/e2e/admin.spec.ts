@@ -130,6 +130,38 @@ for (const copy of locales) {
 }
 
 for (const copy of locales) {
+  test(`fresh authenticator code unlocks the private frontend (${copy.locale})`, async ({
+    context,
+    page,
+  }) => {
+    await context.addCookies([
+      {
+        name: "portfolio.admin.mfa",
+        value: "synthetic-admin-mfa",
+        url: "http://127.0.0.1:3000/api/admin/auth/mfa",
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`/${copy.locale}/admin/mfa`);
+    const code = page.getByLabel(
+      copy.locale === "es" ? "Código de autenticación" : "Authentication code",
+    );
+    await expect(code).toBeEnabled();
+    await code.fill("012345");
+    await expect(code).toHaveValue("012345");
+    await page
+      .getByRole("button", { name: copy.locale === "es" ? "Verificar código" : "Verify code" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${copy.locale}/admin$`));
+    await expect(page.getByRole("heading", { name: copy.heading })).toBeVisible();
+    expect(await scanAccessibility(page)).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+  });
+}
+
+for (const copy of locales) {
   test(`unauthenticated admin access redirects safely (${copy.locale})`, async ({ page }) => {
     const response = await page.goto(`/${copy.locale}/admin`);
     await expect(page).toHaveURL(new RegExp(`/${copy.locale}/admin/login\\?error=expired`));

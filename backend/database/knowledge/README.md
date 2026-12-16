@@ -193,3 +193,34 @@ cannot restore deleted audit rows; rolling back the history column also loses
 durable historical state. Do not downgrade after cleanup without an explicit
 recovery plan. No hosted migration, grant, configuration or cleanup has been
 performed by this implementation.
+
+
+## MFA persistence and recovery (008)
+
+The additive MFA migration introduces `administration.mfa_owner_state` and
+`administration.mfa_challenges`. The latter contains only a hash of the
+random challenge identifier, owner/version metadata and lifetime/consumption
+timestamps; neither table stores authenticator seeds or codes. The dedicated
+admin runtime role requires SELECT, INSERT, UPDATE and DELETE on these two
+tables; do not grant any access to the public reader. Apply migrations through
+the reviewed migration-owner workflow, never from application startup.
+
+Before any hosted activation, verify credential rotation and restart/rollback
+behavior, attempt limits, concurrent challenge consumption, backup/recovery
+and access isolation using disposable PostgreSQL first. Keep the authenticator
+seed in server-side secret storage. For loss or compromise, disable
+administration, generate a new seed, increment the credential version,
+invalidate previous sessions, and validate fresh enrollment out of band.
+The version is a monotonic database watermark. A newer configured version is
+committed on challenge issuance or validation of a full owner session (even
+when that session is rejected). An older configuration cannot lower it.
+Before completing rotation or rolling back application configuration, confirm
+the new version has been committed by a fresh owner sign-in or a subsequent
+request with the old full session, and verify an old cookie is rejected.
+If persistence is unavailable, keep administration disabled; configuration
+changes alone cannot prove durable revocation. Never restore an old MFA
+database snapshot or downgrade the credential version; no public reset bypass.
+The failure window stores at most five individual timestamps per owner;
+each failure expires separately after 15 minutes, including across restart
+and successful sign-in. A credential rotation clears old-version attempts.
+The hosted release gate remains closed until this procedure is verified.

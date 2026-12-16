@@ -38,6 +38,41 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  const pendingMfa = /(?:^|;\s*)portfolio\.admin\.mfa=synthetic-admin-mfa(?:;|$)/.test(
+    request.headers.cookie ?? "",
+  );
+  if (url.pathname === "/api/admin/auth/mfa/challenge" && request.method === "GET") {
+    sendJson(
+      response,
+      pendingMfa ? 200 : 401,
+      pendingMfa
+        ? { expiresAt: "2026-12-10T18:05:00+00:00", requestToken }
+        : { code: "mfa_challenge_invalid" },
+    );
+    return;
+  }
+  if (url.pathname === "/api/admin/auth/mfa/verify" && request.method === "POST") {
+    const body = JSON.parse((await readBody(request)).toString("utf8") || "{}");
+    if (
+      !pendingMfa ||
+      request.headers.origin !== frontendOrigin ||
+      request.headers["x-csrf-token"] !== requestToken
+    ) {
+      sendJson(response, 403, { code: "csrf_rejected" });
+      return;
+    }
+    if (body.code !== "012345") {
+      sendJson(response, 400, { code: "mfa_code_invalid" });
+      return;
+    }
+    response.setHeader(
+      "Set-Cookie",
+      "portfolio.admin.session=synthetic-admin-session-mfa; Path=/; HttpOnly; SameSite=Lax",
+    );
+    response.writeHead(204).end();
+    return;
+  }
+
   if (!sessionId) {
     sendJson(response, 401, { code: "authentication_required" });
     return;

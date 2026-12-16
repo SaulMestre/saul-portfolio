@@ -5,14 +5,14 @@
 
 ## US2 — Durable publication history (first, prerequisite to cleanup)
 
-- [ ] T001 [US2] Add real PostgreSQL migration/backfill, publish/retract, failed/replayed/concurrent transition and list-status regressions to `backend/tests/Portfolio.Tests/AdminKnowledgeListTests.cs`, `KnowledgePersistenceTests.cs` and `AdminKnowledgeLifecycleIntegrationTests.cs`.
-- [ ] T002 [US2] Add field/constraint and additive EF migration/snapshot in `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/PortfolioDbContext.cs` and `Persistence/Migrations/`; update mapping and atomic publish/retract and list SQL in `backend/src/Portfolio.Infrastructure/Knowledge/PostgresKnowledgeDocumentStore.cs`. Verify existing public readers and update disposable migration harness `scripts/verify_knowledge_database.sh` for new migration count.
+- [x] T001 [US2] Add real PostgreSQL migration/backfill, publish/retract, failed/replayed/concurrent transition and list-status regressions to `backend/tests/Portfolio.Tests/AdminKnowledgeListTests.cs`, `KnowledgePersistenceTests.cs` and `AdminKnowledgeLifecycleIntegrationTests.cs`.
+- [x] T002 [US2] Add field/constraint and additive EF migration/snapshot in `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/PortfolioDbContext.cs` and `Persistence/Migrations/`; update mapping and atomic publish/retract and list SQL in `backend/src/Portfolio.Infrastructure/Knowledge/PostgresKnowledgeDocumentStore.cs`. Verify existing public readers and update disposable migration harness `scripts/verify_knowledge_database.sh` for new migration count.
 
 ## US3 — Audit retention (depends on T002)
 
-- [ ] T003 [US3] Add integration tests for exact cutoff, 500-row cap, concurrent pruning, old/new events, direct mutation denial, public reader isolation and unchanged document status in `backend/tests/Portfolio.Tests/AdminPersistenceTests.cs` and `AdminKnowledgeListTests.cs`.
-- [ ] T004 [US3] Add migration for fixed privileged routine and reviewed trigger changes, grants and least-privilege role tests in `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations/`, `backend/database/knowledge/tests/verify.sql` and `scripts/verify_knowledge_database.sh`. No cleanup before durable status migration.
-- [ ] T005 [US3] Add narrow audit-retention port/adapter in `backend/src/Portfolio.Application/Administration/` and `backend/src/Portfolio.Infrastructure/Administration/`, bounded cancellation-aware worker in `backend/src/Portfolio.Api/Administration/`; unit-test scheduling/limits/outage and sanitized metrics. Update DB operational guide.
+- [x] T003 [US3] Add integration tests for exact cutoff, 500-row cap, concurrent pruning, old/new events, direct mutation denial, public reader isolation and unchanged document status in `backend/tests/Portfolio.Tests/AdminPersistenceTests.cs` and `AdminKnowledgeListTests.cs`.
+- [x] T004 [US3] Add migration for fixed privileged routine and reviewed trigger changes, grants and least-privilege role tests in `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/Migrations/`, `backend/database/knowledge/tests/verify.sql` and `scripts/verify_knowledge_database.sh`. No cleanup before durable status migration.
+- [x] T005 [US3] Add narrow audit-retention port/adapter in `backend/src/Portfolio.Application/Administration/` and `backend/src/Portfolio.Infrastructure/Administration/`, bounded cancellation-aware worker in `backend/src/Portfolio.Api/Administration/`; unit-test scheduling/limits/outage and sanitized metrics. Update DB operational guide.
 
 ## US1 — Fresh second factor
 

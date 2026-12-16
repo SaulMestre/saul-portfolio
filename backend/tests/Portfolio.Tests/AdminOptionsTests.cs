@@ -54,6 +54,7 @@ public sealed class AdminOptionsTests
                 OwnerUserId = "123456",
                 CallbackUrl = "http://127.0.0.1:5080/signin-github"
             },
+            Mfa = SyntheticMfaOptions(),
             FrontendOrigin = "http://127.0.0.1:3000",
             DatabaseConnection = "Host=127.0.0.1;Database=portfolio_test;Username=test;Password=test"
         };
@@ -97,6 +98,36 @@ public sealed class AdminOptionsTests
     }
 
     [Fact]
+    public void MissingMfaConfigurationFailsClosed()
+    {
+        var options = CreateCompleteOptions() with { Mfa = new AdminMfaOptions() };
+
+        Assert.False(options.GetAvailability().IsAvailable);
+    }
+
+    [Fact]
+    public void ExactHttpsSameOriginHostedConfigurationCanBeEnabled()
+    {
+        var options = CreateCompleteOptions() with
+        {
+            HostedMode = true,
+            GitHub = CreateCompleteOptions().GitHub with
+            {
+                CallbackUrl = "https://portfolio.example/signin-github"
+            },
+            FrontendOrigin = "https://portfolio.example",
+            ProxySharedSecret = new string('s', 32)
+        };
+
+        Assert.True(options.GetAvailability().IsAvailable);
+        Assert.False((options with
+        {
+            GitHub = options.GitHub with { CallbackUrl = "https://api.example/signin-github" }
+        }).GetAvailability().IsAvailable);
+        Assert.False((options with { ProxySharedSecret = "short" }).GetAvailability().IsAvailable);
+    }
+
+    [Fact]
     public async Task IncompleteAdminConfigurationDoesNotBlockPublicStartup()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -115,6 +146,12 @@ public sealed class AdminOptionsTests
 
         using var projectsResponse = await client.GetAsync("/api/portfolio/projects?locale=en");
         Assert.Equal(HttpStatusCode.OK, projectsResponse.StatusCode);
+
+        using var verifyResponse = await client.PostAsync("/api/admin/auth/mfa/verify", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, verifyResponse.StatusCode);
+
+        using var logoutResponse = await client.PostAsync("/api/admin/auth/logout", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logoutResponse.StatusCode);
     }
 
     private static AdminOptions CreateCompleteOptions() => new()
@@ -127,7 +164,14 @@ public sealed class AdminOptionsTests
             OwnerUserId = "123456",
             CallbackUrl = "http://127.0.0.1:5080/signin-github"
         },
+        Mfa = SyntheticMfaOptions(),
         FrontendOrigin = "http://127.0.0.1:3000",
         DatabaseConnection = "Host=127.0.0.1;Database=portfolio_test;Username=test;Password=test"
+    };
+
+    private static AdminMfaOptions SyntheticMfaOptions() => new()
+    {
+        Secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+        CredentialVersion = 1
     };
 }

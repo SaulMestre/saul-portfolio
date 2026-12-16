@@ -322,6 +322,11 @@
           "Npgsql": "11.0.0"
         }
       },
+      "Otp.NET": {
+        "type": "Transitive",
+        "resolved": "1.4.1",
+        "contentHash": "UXjZ80T6BfVACJWmEcz4UFZ93hwX3STKojKvVpPk3qUhubjnLwIiZMsI4Hh91HhYxC0JlatNdNrVK2wkv4O9/Q=="
+      },
       "Pgvector": {
         "type": "Transitive",
         "resolved": "0.3.2",
@@ -406,6 +411,7 @@
         "dependencies": {
           "Npgsql": "[11.0.0, 11.0.0]",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, 11.0.0]",
+          "Otp.NET": "[1.4.1, 1.4.1]",
           "Pgvector.EntityFrameworkCore": "[0.3.0, 0.3.0]",
           "Portfolio.Application": "[1.0.0, )",
           "Portfolio.Domain": "[1.0.0, )"
