@@ -16,6 +16,11 @@ type Messages = {
   projectsNavigation: string;
   storyHeading: string;
   storyDescription: string;
+  storyExampleLabel: string;
+  storyControlsLabel: string;
+  storyPrevious: string;
+  storyNext: string;
+  storyListLabel: string;
   aiHeading: string;
   aiDescription: string;
   aiChatGptStatus: string;
@@ -186,8 +191,12 @@ export const messages = {
     exploreProjects: "Explorar proyectos",
     projectsNavigation: "Proyectos",
     storyHeading: "Mi historia",
-    storyDescription:
-      "Un recorrido ilustrado por mi historia profesional. Próximamente podrás explorar sus capítulos.",
+    storyDescription: "Avanza de hito en hito y mira cómo crece el personaje por el camino.",
+    storyExampleLabel: "Contenido de ejemplo",
+    storyControlsLabel: "Recorrer los hitos",
+    storyPrevious: "Anterior",
+    storyNext: "Siguiente",
+    storyListLabel: "Ver todos los hitos en una lista",
     aiHeading: "Conecta con tu IA",
     aiDescription:
       "Explora el concepto de este portfolio desde asistentes compatibles gracias a MCP, un estándar para conectar aplicaciones con IA.",
@@ -368,7 +377,12 @@ export const messages = {
     projectsNavigation: "Projects",
     storyHeading: "My story",
     storyDescription:
-      "An illustrated journey through my professional story. Its chapters will be available in a future release.",
+      "Move from milestone to milestone and watch the character grow along the way.",
+    storyExampleLabel: "Example content",
+    storyControlsLabel: "Browse the milestones",
+    storyPrevious: "Previous",
+    storyNext: "Next",
+    storyListLabel: "See every milestone as a list",
     aiHeading: "Connect with your AI",
     aiDescription:
       "Explore the portfolio concept through compatible assistants with MCP, a standard for connecting applications to AI.",
