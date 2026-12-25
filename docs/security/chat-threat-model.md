@@ -16,7 +16,7 @@ Scope: feature 010 (`/api/conversations/*`). The assistant is disabled by defaul
 | Abuse | Mitigation | Residual risk |
 |---|---|---|
 | Missing or forged proxy credentials | 401 before any other processing; missing token configuration fails closed. | Token compromise requires rotation. |
-| Spoofed forwarded/peer headers | Peer is trusted only after bearer authentication; `X-Forwarded-For` is ignored; invalid peer values fail closed. | Real ingress peer mechanism must be verified at deployment. |
+| Spoofed forwarded/peer headers | Peer is trusted only after bearer authentication; `X-Forwarded-For` is ignored; invalid peer values fail closed. | The default `cf-connecting-ip` is trustworthy only behind the Render/Cloudflare edge; verify it at deployment and configure the header for any other ingress. |
 | Flooding | 5 messages per conversation, 10 requests per peer and 60 global per minute (in-process, bounded key set); 5 global generation slots; one generation per conversation; request timeout. | Limits are per instance; multi-instance deployments need a shared limiter. |
 | Prompt injection in questions | Restricted-marker policy answers `restricted` without calling the provider and without recording the turn. | Heuristic policy; the provider contract still receives only bounded evidence. |
 | Prompt injection inside published evidence | Evidence is passed as data; provider source ids must belong to the supplied evidence or the answer downgrades to insufficient knowledge. | Depends on provider adherence. |
