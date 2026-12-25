@@ -34,7 +34,7 @@ for (const locale of locales) {
       await expect(question).toBeDisabled();
       await expect(question).toHaveValue("");
       await expect(main.locator("form")).toHaveCount(0);
-      await expect(main.getByRole("button")).toHaveCount(0);
+      await expect(main.locator("#ask").getByRole("button")).toHaveCount(0);
       await expect(main.getByRole("link")).toHaveCount(3);
       await expect(main.getByRole("link", { name: locale.linked })).toHaveAttribute(
         "href",

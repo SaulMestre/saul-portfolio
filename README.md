@@ -9,13 +9,13 @@ Early development. The localized creative public frontend, public project catalo
 | Area | State |
 | --- | --- |
 | Web shell (Next.js) | Implemented. Spanish and English routes, light/dark/system themes, illustrated hero, project grid and design-system showcase. Deliberately `noindex`. |
-| Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and a journey introduction. No conversational engine yet. |
+| Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and an illustrated interactive timeline with example milestones. No conversational engine yet. |
 | Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
 | MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
 | Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL, plus a shared bounded lexical search/fetch Application capability. It is not exposed publicly; semantic retrieval remains unevaluated and the integrated assistant is not active. |
 | Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default. Fresh MFA and hosted admin proxy are implemented; hosted activation is separately gated. |
 
-Not implemented yet: the integrated web assistant, the illustrated timeline, the professional profile pages and a production deployment of the website.
+Not implemented yet: the integrated web assistant, the approved timeline biography, the professional profile pages and a production deployment of the website.
 
 ## Stack
 

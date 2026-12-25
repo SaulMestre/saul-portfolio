@@ -3,6 +3,7 @@
 @import "../styles/primitives.css";
 @import "../styles/portfolio-home.css";
 @import "../features/conversation/conversation.css";
+@import "../features/story/story.css";
 
 @layer base {
   body {

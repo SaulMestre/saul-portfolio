@@ -271,32 +271,6 @@
     font: bold 1.5rem var(--ui-font-mono);
     transform: rotate(-5deg);
   }
-  .journey-preview {
-    position: relative;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 1.25rem 0;
-  }
-  .journey-preview::before {
-    content: "";
-    position: absolute;
-    left: 1rem;
-    right: 1rem;
-    height: 1px;
-    background: var(--ui-border);
-  }
-  .journey-preview span {
-    z-index: 1;
-    display: grid;
-    place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border: 1px solid var(--ui-border);
-    border-radius: 50%;
-    color: var(--ui-accent);
-    background: var(--ui-surface-muted);
-  }
   @keyframes developer-float {
     50% {
       transform: translateY(-0.35rem);
