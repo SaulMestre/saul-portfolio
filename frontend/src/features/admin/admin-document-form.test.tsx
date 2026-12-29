@@ -73,8 +73,8 @@ describe("AdminDocumentForm", () => {
     mockFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
-          documentId: "a7fd73f0-98d9-4ad9-9ab6-f57909af051e",
-          revisionId: "98c61a1c-c78d-4262-95cd-5cab839b28d3",
+          documentId: "a7fd73f0-98d9-ead9-0ab6-f57909af051e",
+          revisionId: "98c61a1c-c78d-d262-75cd-5cab839b28d3",
           code: "imported",
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
@@ -91,7 +91,7 @@ describe("AdminDocumentForm", () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledOnce();
       expect(mockPush).toHaveBeenCalledWith(
-        "/en/admin/documents/a7fd73f0-98d9-4ad9-9ab6-f57909af051e/revisions/98c61a1c-c78d-4262-95cd-5cab839b28d3",
+        "/en/admin/documents/a7fd73f0-98d9-ead9-0ab6-f57909af051e/revisions/98c61a1c-c78d-d262-75cd-5cab839b28d3",
       );
     });
     const [, options] = mockFetch.mock.calls[0];
@@ -125,8 +125,8 @@ describe("AdminDocumentForm", () => {
     resolveUpload(
       new Response(
         JSON.stringify({
-          documentId: "a7fd73f0-98d9-4ad9-9ab6-f57909af051e",
-          revisionId: "98c61a1c-c78d-4262-95cd-5cab839b28d3",
+          documentId: "a7fd73f0-98d9-ead9-0ab6-f57909af051e",
+          revisionId: "98c61a1c-c78d-d262-75cd-5cab839b28d3",
           code: "imported",
         }),
         { status: 201, headers: { "Content-Type": "application/json" } },
