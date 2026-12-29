@@ -34,8 +34,8 @@ afterEach(() => {
 });
 
 const review = {
-  documentId: "a7fd73f0-98d9-4ad9-9ab6-f57909af051e",
-  revisionId: "98c61a1c-c78d-4262-95cd-5cab839b28d3",
+  documentId: "a7fd73f0-98d9-ead9-0ab6-f57909af051e",
+  revisionId: "98c61a1c-c78d-d262-75cd-5cab839b28d3",
   revisionNumber: 1,
   title: "Synthetic notes",
   locale: "en",
