@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockReplace, mockSession } = vi.hoisted(() => ({
@@ -10,9 +10,10 @@ const { mockReplace, mockSession } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace }),
-}));
+vi.mock("next/navigation", () => {
+  const router = { replace: mockReplace };
+  return { useRouter: () => router };
+});
 
 vi.mock("./admin-session-context", () => ({
   useAdminSession: () => mockSession,
@@ -93,6 +94,38 @@ describe("AdminRevisionReview", () => {
     expect(await screen.findByText("Published", { selector: "dd" })).toBeTruthy();
     expect(screen.queryByText("Not approved")).toBeNull();
     expect(screen.queryByText("Not indexed")).toBeNull();
+  });
+
+  it("reloads the persisted review after publication without a page reload", async () => {
+    mockFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify(review)))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "published",
+            documentId: review.documentId,
+            revisionId: review.revisionId,
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...review,
+            isPublished: true,
+            approvedAt: "2026-12-07T13:00:00Z",
+            indexedAt: "2026-12-07T13:05:00Z",
+          }),
+        ),
+      );
+    render(<AdminRevisionReview documentId={review.documentId} revisionId={review.revisionId} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Publish revision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm publish" }));
+    expect(await screen.findByText("Published", { selector: "dd" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish revision" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stage reindex" })).toBeTruthy();
+    expect(screen.getByText("Revision published.")).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 
   it("shows not-found and unavailable states without exposing response text", async () => {

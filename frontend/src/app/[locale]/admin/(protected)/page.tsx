@@ -17,12 +17,14 @@ export default async function AdminHomePage({
 
   return (
     <section aria-labelledby="admin-content-heading" className="space-y-4">
-      <h2 id="admin-content-heading" className="text-2xl font-semibold">
-        {messages[locale].adminContentHeading}
-      </h2>
-      <Link className="ui-action" data-variant="primary" href={`/${locale}/admin/documents/new`}>
-        {messages[locale].adminUploadHeading}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 id="admin-content-heading" className="text-2xl font-semibold">
+          {messages[locale].adminContentHeading}
+        </h2>
+        <Link className="ui-action" data-variant="primary" href={`/${locale}/admin/documents/new`}>
+          {messages[locale].adminUploadHeading}
+        </Link>
+      </div>
       <AdminDocumentList cursor={cursor} />
     </section>
   );

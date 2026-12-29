@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { messages } from "../../localization/messages";
 import { adminKnowledgeLifecycleSchema, adminProblemSchema } from "./admin-knowledge";
@@ -15,11 +16,15 @@ export function AdminDocumentActions({
   documentId,
   isPublished,
   revisionId,
+  onRevisionChanged,
+  refreshing = false,
 }: {
   approvedAt: string | null;
   documentId: string;
   isPublished: boolean;
   revisionId: string;
+  onRevisionChanged: () => void;
+  refreshing?: boolean;
 }) {
   const { apiBaseUrl, locale, requestToken } = useAdminSession();
   const copy = messages[locale];
@@ -73,7 +78,7 @@ export function AdminDocumentActions({
   }
 
   async function submit(action: LifecycleAction) {
-    if (!requestToken || pendingActionRef.current) return;
+    if (!requestToken || pendingActionRef.current || refreshing) return;
     pendingActionRef.current = action;
     setPendingAction(action);
     setResultMessage(null);
@@ -142,7 +147,7 @@ export function AdminDocumentActions({
           kind: "success",
           text: action === "publish" ? copy.adminPublishedResult : copy.adminRetractedResult,
         });
-        router.refresh();
+        onRevisionChanged();
       }
     } catch (error: unknown) {
       if (!(error instanceof TypeError) && !(error instanceof SyntaxError)) throw error;
@@ -158,10 +163,11 @@ export function AdminDocumentActions({
     }
   }
 
-  const disabled = pendingAction !== null || !requestToken;
+  const disabled = pendingAction !== null || refreshing || !requestToken;
 
   return (
-    <section aria-label={copy.adminLifecycleActions} className="space-y-4">
+    <section aria-label={copy.adminLifecycleActions} className="ui-card space-y-4">
+      <h3 className="text-lg font-semibold">{copy.adminLifecycleActions}</h3>
       <div className="flex flex-wrap gap-3">
         {!isPublished ? (
           <button
@@ -177,7 +183,8 @@ export function AdminDocumentActions({
         {approvedAt ? (
           <button
             className="ui-action"
-            disabled={disabled}
+            data-variant="secondary"
+            disabled={disabled || stagedRevisionId !== null}
             onClick={() => void submit("reindex")}
             type="button"
           >
@@ -187,7 +194,7 @@ export function AdminDocumentActions({
         {isPublished ? (
           <button
             className="ui-action"
-            data-variant="secondary"
+            data-variant="outline"
             disabled={disabled}
             onClick={(event) => openConfirmation("retract", event)}
             type="button"
@@ -197,58 +204,70 @@ export function AdminDocumentActions({
         ) : null}
       </div>
       {resultMessage ? (
-        <p role={resultMessage.kind === "success" ? "status" : "alert"}>{resultMessage.text}</p>
+        <p
+          className="rounded-lg border border-divider bg-surface-muted p-3 font-medium"
+          role={resultMessage.kind === "success" ? "status" : "alert"}
+        >
+          {resultMessage.text}
+        </p>
       ) : null}
       {stagedRevisionId ? (
         <Link
-          className="underline underline-offset-4"
+          className="ui-action"
+          data-variant="primary"
           href={`/${locale}/admin/documents/${documentId}/revisions/${stagedRevisionId}`}
         >
           {copy.adminReviewStagedDraft}
         </Link>
       ) : null}
-      {confirmation ? (
-        <div
-          aria-labelledby="admin-lifecycle-confirmation-title"
-          aria-modal="true"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
-          onKeyDown={handleDialogKeyDown}
-          role="alertdialog"
-        >
-          <div className="w-full max-w-lg space-y-4 rounded-lg border border-divider bg-background p-6 shadow-xl">
-            <h2 className="text-xl font-semibold" id="admin-lifecycle-confirmation-title">
-              {confirmation === "publish" ? copy.adminConfirmPublish : copy.adminConfirmRetraction}
-            </h2>
-            <p>
-              {confirmation === "publish"
-                ? copy.adminPublishConfirmationText
-                : copy.adminRetractConfirmationText}
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                className="ui-action"
-                disabled={pendingAction !== null}
-                onClick={closeConfirmation}
-                ref={cancelRef}
-                type="button"
-              >
-                {copy.adminCancel}
-              </button>
-              <button
-                className="ui-action"
-                data-variant="primary"
-                disabled={disabled}
-                onClick={() => void submit(confirmation)}
-                type="button"
-              >
-                {confirmation === "publish"
-                  ? copy.adminConfirmPublishAction
-                  : copy.adminConfirmRetractionAction}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {confirmation
+        ? createPortal(
+            <div
+              aria-labelledby="admin-lifecycle-confirmation-title"
+              aria-modal="true"
+              className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4"
+              onKeyDown={handleDialogKeyDown}
+              role="alertdialog"
+            >
+              <div className="w-full max-w-lg space-y-4 rounded-lg border border-divider bg-surface p-6 text-ink shadow-xl">
+                <h2 className="text-xl font-semibold" id="admin-lifecycle-confirmation-title">
+                  {confirmation === "publish"
+                    ? copy.adminConfirmPublish
+                    : copy.adminConfirmRetraction}
+                </h2>
+                <p>
+                  {confirmation === "publish"
+                    ? copy.adminPublishConfirmationText
+                    : copy.adminRetractConfirmationText}
+                </p>
+                <div className="flex flex-wrap justify-end gap-3">
+                  <button
+                    className="ui-action"
+                    data-variant="secondary"
+                    disabled={pendingAction !== null}
+                    onClick={closeConfirmation}
+                    ref={cancelRef}
+                    type="button"
+                  >
+                    {copy.adminCancel}
+                  </button>
+                  <button
+                    className="ui-action"
+                    data-variant={confirmation === "publish" ? "primary" : "destructive"}
+                    disabled={disabled}
+                    onClick={() => void submit(confirmation)}
+                    type="button"
+                  >
+                    {confirmation === "publish"
+                      ? copy.adminConfirmPublishAction
+                      : copy.adminConfirmRetractionAction}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
   );
 }
