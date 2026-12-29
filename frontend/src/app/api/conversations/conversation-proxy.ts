@@ -13,6 +13,8 @@ const defaultBusyRetrySeconds = 5;
 const maximumRetrySeconds = 3600;
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const headerNamePattern = /^[a-z0-9-]{1,64}$/i;
+// Set by the Cloudflare edge in front of Render; other ingresses must configure their own header.
+const defaultPeerHeader = "cf-connecting-ip";
 const reservedPeerHeaders = new Set([
   "authorization",
   "cookie",
@@ -42,7 +44,9 @@ type Configuration = { backendOrigin: string; token: string; peer: string };
 function readConfiguration(request: Request): Configuration | null {
   const backendOrigin = parseOrigin(process.env.PORTFOLIO_API_URL);
   const token = process.env.CONVERSATION_PROXY_TOKEN?.trim();
-  const peerHeader = process.env.CONVERSATION_TRUSTED_PEER_HEADER?.trim().toLowerCase();
+  const peerHeader = (process.env.CONVERSATION_TRUSTED_PEER_HEADER ?? defaultPeerHeader)
+    .trim()
+    .toLowerCase();
   if (!backendOrigin || !token || !peerHeader) return null;
   if (!headerNamePattern.test(peerHeader) || reservedPeerHeaders.has(peerHeader)) return null;
   const peer = request.headers.get(peerHeader)?.trim();
