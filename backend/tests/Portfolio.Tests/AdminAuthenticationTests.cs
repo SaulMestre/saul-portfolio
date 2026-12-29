@@ -1,5 +1,6 @@
-using System.Text.Json;
 using System.Net;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Portfolio.Api.Administration;
 using Xunit;
 
@@ -8,6 +9,34 @@ namespace Portfolio.Tests;
 public sealed class AdminAuthenticationTests
 {
     private const long OwnerId = 123456;
+
+    [Theory]
+    [InlineData("https", "portfolio.example", "https://portfolio.example/signin-github", true)]
+    [InlineData("https", "portfolio.example:443", "https://portfolio.example/signin-github", true)]
+    [InlineData("https", "PORTFOLIO.EXAMPLE:443", "https://portfolio.example/signin-github", true)]
+    [InlineData("https", "portfolio.example:8443", "https://portfolio.example:8443/signin-github", true)]
+    [InlineData("http", "127.0.0.1:5080", "http://127.0.0.1:5080/signin-github", true)]
+    [InlineData("http", "localhost:80", "http://localhost/signin-github", true)]
+    [InlineData("http", "portfolio.example:443", "https://portfolio.example/signin-github", false)]
+    [InlineData("https", "untrusted.example:443", "https://portfolio.example/signin-github", false)]
+    [InlineData("https", "portfolio.example:444", "https://portfolio.example/signin-github", false)]
+    [InlineData("https", "portfolio.example", "https://portfolio.example:8443/signin-github", false)]
+    [InlineData("https", "portfolio.example:invalid", "https://portfolio.example/signin-github", false)]
+    [InlineData("https", "untrusted@portfolio.example", "https://portfolio.example/signin-github", false)]
+    public void OAuthOriginChecksTheSchemeHostAndEffectivePort(
+        string scheme, string host, string callbackUrl, bool accepted)
+    {
+        var originalOptions = CreateAdminOptions();
+        var options = originalOptions with
+        {
+            GitHub = originalOptions.GitHub with { CallbackUrl = callbackUrl }
+        };
+        var request = new DefaultHttpContext().Request;
+        request.Scheme = scheme;
+        request.Host = new HostString(host);
+
+        Assert.Equal(accepted, AdminAuthentication.HasExpectedBackendOrigin(request, options));
+    }
 
     [Fact]
     public void AcceptsOnlyConfiguredNumericOwnerWithExactReadUserScopeAndExplicitTwoFactor()

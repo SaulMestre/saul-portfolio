@@ -46,8 +46,8 @@ public static class AdminProxySecurity
             context.Request.Headers.Remove("X-Forwarded-Proto");
             var external = new Uri(options.FrontendOrigin!, UriKind.Absolute);
             context.Request.Scheme = external.Scheme;
-            context.Request.Host = HostString.FromUriComponent(
-                external.GetComponents(UriComponents.HostAndPort, UriFormat.Unescaped));
+            // Preserve explicit non-default ports without inserting the scheme's default port.
+            context.Request.Host = HostString.FromUriComponent(external.Authority);
             await next(context);
         });
     }
