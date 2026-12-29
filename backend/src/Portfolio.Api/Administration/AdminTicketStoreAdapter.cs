@@ -72,7 +72,7 @@ public sealed class AdminTicketStoreAdapter(IAdminTicketStore store) : ITicketSt
         await store.RemoveAsync(HashSessionKey(key), CancellationToken.None);
 
     private static string HashSessionKey(string sessionKey) =>
-        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sessionKey)));
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sessionKey))).ToLowerInvariant();
 
     private static DateTimeOffset Min(DateTimeOffset left, DateTimeOffset right) =>
         left < right ? left : right;

@@ -138,6 +138,37 @@ public sealed class AdminPersistenceTests
     }
 
     [Fact]
+    public async Task TicketAdapterPersistsAndRevokesGeneratedSessionKeys()
+    {
+        await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresAdminTicketStore(source, new TestTicketProtector());
+        var adapter = new Portfolio.Api.Administration.AdminTicketStoreAdapter(store);
+        var identity = new System.Security.Claims.ClaimsIdentity(
+            new[] { new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, "test-owner") },
+            "test");
+        var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(
+            new System.Security.Claims.ClaimsPrincipal(identity), "test");
+
+        var key = await adapter.StoreAsync(ticket);
+        try
+        {
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
+            Assert.NotNull(await store.GetAsync(hash, DateTimeOffset.UtcNow, CancellationToken.None));
+            var retrieved = await adapter.RetrieveAsync(key);
+            Assert.Equal("test-owner", retrieved?.Principal.Identity?.Name);
+            await adapter.RenewAsync(key, ticket);
+            Assert.NotNull(await adapter.RetrieveAsync(key));
+        }
+        finally
+        {
+            await adapter.RemoveAsync(key);
+        }
+
+        Assert.Null(await adapter.RetrieveAsync(key));
+    }
+
+    [Fact]
     public async Task TicketStoreHonorsExpiryRenewalAndRevocation()
     {
         await using var source = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
