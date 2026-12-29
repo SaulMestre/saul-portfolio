@@ -9,7 +9,8 @@ public sealed class ConversationService(
     IConversationSessionStore sessions,
     ConversationAdmission admission,
     ConversationRuntimeOptions options,
-    TimeProvider clock)
+    TimeProvider clock,
+    IConversationFailureDiagnostics? diagnostics = null)
 {
     public async Task<ConversationResponse> SendAsync(ConversationRequest request, CancellationToken cancellationToken)
     {
@@ -67,6 +68,7 @@ public sealed class ConversationService(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            diagnostics?.Failure(ConversationFailureStage.Request, AiProviderFailureKind.Timeout);
             return Failure(request, session.ConversationId, AssistantOutcome.Timeout);
         }
     }
@@ -93,6 +95,10 @@ public sealed class ConversationService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            var stage = exception is EvidenceRetrievalException retrieval
+                ? retrieval.Stage : ConversationFailureStage.Retrieval;
+            var cause = exception is EvidenceRetrievalException ? exception.InnerException! : exception;
+            diagnostics?.RetrievalFailed(stage, cause);
             return Failure(request, session.ConversationId, AssistantOutcome.Unavailable,
                 new ConversationEvent("knowledge", "unavailable"));
         }
@@ -111,10 +117,15 @@ public sealed class ConversationService(
             ConversationPolicy.Instructions(request.Locale), request.Locale, turns, message,
             evidence.Select(item => new LanguageModelEvidence(item.Id, item.Title, item.Text)).ToArray());
         var result = await AiProviderGuard.GenerateAsync(languageModel, providerRequest, cancellationToken);
-        return result.Succeeded
-            ? Interpret(request, session, message, evidence, result)
-            : Failure(request, session.ConversationId, MapFailure(result.Failure!.Kind),
-                new ConversationEvent("response", "unavailable"));
+        if (result.Succeeded)
+        {
+            return Interpret(request, session, message, evidence, result);
+        }
+
+        var kind = result.Failure!.Kind;
+        diagnostics?.Failure(ConversationFailureStage.LanguageModel, kind);
+        return Failure(request, session.ConversationId, MapFailure(kind),
+            new ConversationEvent("response", "unavailable"));
     }
 
     private ConversationResponse Interpret(
@@ -136,12 +147,14 @@ public sealed class ConversationService(
             case AssistantAnswerKind.Supported:
                 break;
             default:
+                diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
                 return Failure(request, session.ConversationId, AssistantOutcome.Unavailable);
         }
 
         var answer = result.Answer.Trim();
         if (answer.Length == 0 || answer.Length > ConversationLimits.MaximumAnswerLength)
         {
+            diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
             return Failure(request, session.ConversationId, AssistantOutcome.Unavailable,
                 new ConversationEvent("response", "unavailable"));
         }

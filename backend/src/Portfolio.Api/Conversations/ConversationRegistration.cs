@@ -19,6 +19,10 @@ public static class ConversationRegistration
     public static IServiceCollection AddConversation(this IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddLogging();
+        services.TryAddSingleton<ConversationFailureLogger>();
+        services.TryAddSingleton<IConversationFailureDiagnostics>(provider =>
+            provider.GetRequiredService<ConversationFailureLogger>());
         services.AddSingleton(_ => ConversationOptions.Bind(configuration));
         RegisterProviders(services, configuration);
         services.AddSingleton<AiProviderSelector>();
@@ -38,7 +42,8 @@ public static class ConversationRegistration
                 var embedding = provider.GetRequiredService<AiProviderSelector>()
                     .SelectEmbedding(provider.GetRequiredService<ConversationOptions>().Embeddings);
                 return embedding is null ? lexical : new HybridEvidenceRetriever(
-                    provider.GetRequiredService<PublishedKnowledgeQueries>(), semantic, new EmbeddingGenerator(embedding));
+                    provider.GetRequiredService<PublishedKnowledgeQueries>(), semantic, new EmbeddingGenerator(embedding),
+                    provider.GetRequiredService<IConversationFailureDiagnostics>());
             });
         }
 
@@ -58,7 +63,8 @@ public static class ConversationRegistration
             provider.GetRequiredService<IConversationSessionStore>(),
             provider.GetRequiredService<ConversationAdmission>(),
             provider.GetRequiredService<ConversationOptions>().Runtime,
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IConversationFailureDiagnostics>()));
         if (configuration.GetValue<bool>("Knowledge:SemanticEnabled") &&
             services.Any(descriptor => descriptor.ServiceType == typeof(IKnowledgeDocumentStore)))
         {
