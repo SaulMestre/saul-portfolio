@@ -92,6 +92,31 @@ describe("status route", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("trusts only the hosting edge header when no peer header is configured", async () => {
+    vi.stubEnv("CONVERSATION_TRUSTED_PEER_HEADER", undefined);
+    const fetchMock = stubUpstream(Response.json({ available: true }));
+    const response = await GET(
+      browserRequest(
+        "/api/conversations/status",
+        {},
+        { "cf-connecting-ip": "198.51.100.9", "x-forwarded-for": "192.0.2.1" },
+      ),
+    );
+    expect(await response.json()).toEqual({ available: true });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(new Headers(init.headers).get("x-portfolio-conversation-peer")).toBe("198.51.100.9");
+  });
+
+  it("stays unavailable when the default edge header is absent", async () => {
+    vi.stubEnv("CONVERSATION_TRUSTED_PEER_HEADER", undefined);
+    const fetchMock = stubUpstream();
+    const response = await GET(
+      browserRequest("/api/conversations/status", {}, { "x-forwarded-for": "192.0.2.1" }),
+    );
+    expect(await response.json()).toEqual({ available: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["is absent", {}],
     ["is not an IP address", { "x-trusted-peer": "not-an-ip" }],
