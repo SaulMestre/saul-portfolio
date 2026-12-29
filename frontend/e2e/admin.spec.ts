@@ -88,7 +88,15 @@ for (const copy of locales) {
     await confirmWithKeyboard(page, copy.publish, copy.confirmPublish, copy.confirmPublishButton);
     await expect(page.getByText(copy.published)).toBeVisible();
 
-    await expectPrivatePage(page, await page.reload());
+    await expect(page.getByRole("button", { name: copy.publish })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: copy.reindex })).toBeEnabled();
+    await page
+      .getByRole("link", {
+        name: copy.locale === "es" ? "Volver a todos los documentos" : "Back to all documents",
+      })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${copy.locale}/admin$`));
+    await page.getByRole("link", { name: copy.title }).click();
     await page.getByRole("button", { name: copy.reindex }).click();
     await expect(page.getByText(copy.staged)).toBeVisible();
     await page.getByRole("link", { name: copy.reviewStaged }).click();

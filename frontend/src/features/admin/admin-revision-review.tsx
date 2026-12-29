@@ -25,11 +25,19 @@ export function AdminRevisionReview({
   const copy = messages[locale];
   const router = useRouter();
   const resourceKey = `${documentId}:${revisionId}`;
-  const [loadedState, setLoadedState] = useState<{ key: string; state: ReviewState }>({
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [loadedState, setLoadedState] = useState<{
+    key: string;
+    version: number;
+    state: ReviewState;
+  }>({
     key: "",
+    version: 0,
     state: { kind: "loading" },
   });
   const state = loadedState.key === resourceKey ? loadedState.state : { kind: "loading" as const };
+
+  const refreshing = loadedState.version !== refreshVersion;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +68,8 @@ export function AdminRevisionReview({
 
     void loadRevision()
       .then((result) => {
-        if (active && result) setLoadedState({ key: resourceKey, state: result });
+        if (active && result)
+          setLoadedState({ key: resourceKey, version: refreshVersion, state: result });
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -68,6 +77,7 @@ export function AdminRevisionReview({
         if (active) {
           setLoadedState({
             key: resourceKey,
+            version: refreshVersion,
             state: error instanceof TypeError ? { kind: "unavailable" } : { kind: "failed" },
           });
         }
@@ -77,7 +87,7 @@ export function AdminRevisionReview({
       active = false;
       controller.abort();
     };
-  }, [apiBaseUrl, documentId, locale, resourceKey, revisionId, router]);
+  }, [apiBaseUrl, documentId, locale, refreshVersion, resourceKey, revisionId, router]);
 
   if (state.kind === "loading") {
     return <p role="status">{copy.adminSessionChecking}</p>;
@@ -100,24 +110,25 @@ export function AdminRevisionReview({
 
   return (
     <section aria-labelledby="admin-review-heading" className="space-y-6">
-      <h2 id="admin-review-heading" className="text-2xl font-semibold">
-        {revision.title}
-      </h2>
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <header className="space-y-2">
+        <p className="text-sm font-medium text-ink-muted">
+          {copy.adminRevisionNumber}: {revision.revisionNumber}
+        </p>
+        <h2 id="admin-review-heading" className="text-3xl font-semibold">
+          {revision.title}
+        </h2>
+      </header>
+      <dl className="ui-card grid gap-5 sm:grid-cols-2">
         <div>
-          <dt className="font-medium">{copy.adminRevisionCreated}</dt>
+          <dt className="text-sm font-medium text-ink-muted">{copy.adminRevisionCreated}</dt>
           <dd>{createdAt}</dd>
         </div>
         <div>
-          <dt className="font-medium">{copy.adminRevisionNumber}</dt>
-          <dd>{revision.revisionNumber}</dd>
-        </div>
-        <div>
-          <dt className="font-medium">{copy.languageLabel}</dt>
+          <dt className="text-sm font-medium text-ink-muted">{copy.languageLabel}</dt>
           <dd>{revision.locale}</dd>
         </div>
         <div>
-          <dt className="font-medium">{copy.adminRevisionApproved}</dt>
+          <dt className="text-sm font-medium text-ink-muted">{copy.adminRevisionApproved}</dt>
           <dd>
             {revision.approvedAt
               ? formatDate(revision.approvedAt, locale)
@@ -125,7 +136,7 @@ export function AdminRevisionReview({
           </dd>
         </div>
         <div>
-          <dt className="font-medium">{copy.adminRevisionIndexed}</dt>
+          <dt className="text-sm font-medium text-ink-muted">{copy.adminRevisionIndexed}</dt>
           <dd>
             {revision.indexedAt
               ? formatDate(revision.indexedAt, locale)
@@ -133,27 +144,30 @@ export function AdminRevisionReview({
           </dd>
         </div>
         <div>
-          <dt className="font-medium">{copy.adminSourceReference}</dt>
+          <dt className="text-sm font-medium text-ink-muted">{copy.adminSourceReference}</dt>
           <dd className="break-all">{revision.sourceReference}</dd>
         </div>
         <div>
-          <dt className="font-medium">{copy.adminRevisionPublished}</dt>
-          <dd>
+          <dt className="text-sm font-medium text-ink-muted">{copy.adminPublicationStatus}</dt>
+          <dd className="inline-flex rounded-lg bg-surface-muted px-3 py-1 font-semibold">
             {revision.isPublished ? copy.adminRevisionPublished : copy.adminRevisionNotPublished}
           </dd>
         </div>
       </dl>
       <AdminDocumentActions
+        key={resourceKey}
         approvedAt={revision.approvedAt}
         documentId={revision.documentId}
         isPublished={revision.isPublished}
         revisionId={revision.revisionId}
+        refreshing={refreshing}
+        onRevisionChanged={() => setRefreshVersion((version) => version + 1)}
       />
       <div className="space-y-2">
         <h3 className="text-lg font-semibold">{copy.adminDocumentContent}</h3>
         <pre
           aria-label={copy.adminDocumentContent}
-          className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded border border-divider p-4"
+          className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-divider bg-surface p-5 text-sm"
         >
           {revision.content}
         </pre>

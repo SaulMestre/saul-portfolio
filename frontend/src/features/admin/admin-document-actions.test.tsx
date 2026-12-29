@@ -53,6 +53,7 @@ function renderActions({
       approvedAt={approvedAt}
       documentId={documentId}
       isPublished={isPublished}
+      onRevisionChanged={mockRefresh}
       revisionId={revisionId}
     />,
   );
@@ -170,6 +171,9 @@ describe("AdminDocumentActions", () => {
       `/en/admin/documents/${documentId}/revisions/${replacementId}`,
     );
     expect(mockFetch).toHaveBeenCalledOnce();
+    expect(
+      (screen.getByRole("button", { name: "Stage reindex" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 

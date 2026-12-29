@@ -147,30 +147,40 @@ export function AdminDocumentList({ cursor }: { cursor: string | null }) {
       <h3 id="admin-documents-heading" className="text-xl font-semibold">
         {copy.adminDocumentsHeading}
       </h3>
-      <ul className="divide-y divide-divider rounded border border-divider">
+      <ul className="grid gap-3">
         {state.items.map((item) => (
-          <li className="space-y-2 p-4" key={item.documentId}>
-            <h4 className="font-semibold">
-              <Link
-                className="underline underline-offset-4"
-                href={`/${locale}/admin/documents/${item.documentId}/revisions/${item.latestRevisionId}`}
-              >
-                {item.title}
-              </Link>
-            </h4>
-            <p>
-              {copy.adminDocumentLocale}: {item.locale}
-            </p>
-            <p>
-              {copy.adminLatestRevision}: {item.latestRevisionNumber} —{" "}
-              {revisionState(item.latestRevisionState, copy)}
-            </p>
-            <p>
-              {copy.adminActiveRevision}: {item.activeRevisionNumber ?? copy.adminNoActiveRevision}
-            </p>
-            <p>
-              {copy.adminPublicationStatus}: {publicationStatus(item.publicationStatus, copy)}
-            </p>
+          <li className="ui-card space-y-4" key={item.documentId}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className="text-xl font-semibold">
+                <Link
+                  className="ui-text-link"
+                  href={`/${locale}/admin/documents/${item.documentId}/revisions/${item.latestRevisionId}`}
+                >
+                  {item.title}
+                </Link>
+              </h4>
+              <span className="rounded-lg bg-surface-muted px-3 py-1 text-sm font-semibold">
+                {publicationStatus(item.publicationStatus, copy)}
+              </span>
+            </div>
+            <dl className="grid gap-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-ink-muted">{copy.adminDocumentLocale}</dt>
+                <dd className="font-medium">{item.locale}</dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">{copy.adminLatestRevision}</dt>
+                <dd className="font-medium">
+                  {item.latestRevisionNumber} — {revisionState(item.latestRevisionState, copy)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">{copy.adminActiveRevision}</dt>
+                <dd className="font-medium">
+                  {item.activeRevisionNumber ?? copy.adminNoActiveRevision}
+                </dd>
+              </div>
+            </dl>
           </li>
         ))}
       </ul>
