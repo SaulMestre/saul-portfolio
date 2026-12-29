@@ -19,7 +19,11 @@ describe("Request proxy", () => {
   });
 
   it("matches the root and localized admin routes", () => {
-    expect(config.matcher).toEqual(["/", "/es/admin/:path*", "/en/admin/:path*"]);
+    expect(config.matcher).toEqual([
+      "/",
+      "/es/admin/:path*",
+      "/en/admin/:path*",
+    ]);
   });
   it.each(["/", "/es/admin", "/en/admin/login", "/es/admin/mfa"])(
     "matches %s",
