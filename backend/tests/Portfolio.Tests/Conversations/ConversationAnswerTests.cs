@@ -14,14 +14,16 @@ internal sealed class ConversationHarness
         ConversationRuntimeOptions? options = null,
         int? sessionCapacity = null,
         IEvidenceRetriever? retriever = null,
-        IConversationFailureDiagnostics? diagnostics = null)
+        IConversationFailureDiagnostics? diagnostics = null,
+        ConversationPresentationResolver? presentations = null)
     {
         Options = options ?? new ConversationRuntimeOptions();
         Provider = provider ?? new DeterministicLanguageModelProvider();
         Clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero));
         Store = new InMemoryConversationSessionStore(Clock, Options, sessionCapacity);
         Admission = new ConversationAdmission(Options.MaximumConcurrentConversations);
-        Service = new ConversationService(Provider, retriever ?? Retriever, Store, Admission, Options, Clock, diagnostics);
+        Service = new ConversationService(Provider, retriever ?? Retriever, Store, Admission, Options, Clock,
+            diagnostics, presentations);
     }
 
     public ConversationRuntimeOptions Options { get; }

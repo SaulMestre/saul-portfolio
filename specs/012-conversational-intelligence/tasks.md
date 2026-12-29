@@ -50,20 +50,20 @@ description: "Test-first implementation tasks for conversational intelligence an
 **Independent test**: Validate typed v2 JSON and render list/detail/technologies through inline and expanded views using synthetic catalog.
 
 ### Tests first
-- [ ] T017 [P] [US2] Add `backend/tests/Portfolio.Tests/Conversations/ConversationPresentationTests.cs` (new) covering allowlisted kinds, canonical data, association, publication, forged IDs/links, payload limits and text fallback (FR-004, FR-006).
-- [ ] T018 [P] [US2] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationEndpointTests.cs` for v1 strict compatibility, v2 negotiation and unknown version rejection (FR-006, FR-013).
-- [ ] T019 [P] [US2] Extend `frontend/src/features/conversation/conversation-schema.test.ts` and `conversation-api.test.ts` (same directory) for legacy/v2 status, malformed optional extensions and fallback (FR-004, FR-006, FR-013).
-- [ ] T020 [P] [US2] Extend `frontend/src/features/projects/project-card.test.tsx` and add `frontend/src/features/projects/project-presentation.test.tsx` (new) for shared card/list/detail/technology rendering and safe navigation (FR-005, FR-008).
-- [ ] T021 [P] [US2] Extend `frontend/src/features/conversation/conversation.test.tsx` for desktop/inline/panel, mobile, keyboard/focus, locale, source groups and real events (FR-003, FR-005, FR-006, FR-013).
+- [X] T017 [P] [US2] Add `backend/tests/Portfolio.Tests/Conversations/ConversationPresentationTests.cs` (new) covering allowlisted kinds, canonical data, association, publication, forged IDs/links, payload limits and text fallback (FR-004, FR-006).
+- [X] T018 [P] [US2] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationEndpointTests.cs` for v1 strict compatibility, v2 negotiation and unknown version rejection (FR-006, FR-013).
+- [X] T019 [P] [US2] Extend `frontend/src/features/conversation/conversation-schema.test.ts` and `conversation-api.test.ts` (same directory) for legacy/v2 status, malformed optional extensions and fallback (FR-004, FR-006, FR-013).
+- [X] T020 [P] [US2] Extend `frontend/src/features/projects/project-card.test.tsx` and add `frontend/src/features/projects/project-presentation.test.tsx` (new) for shared card/list/detail/technology rendering and safe navigation (FR-005, FR-008).
+- [X] T021 [P] [US2] Extend `frontend/src/features/conversation/conversation.test.tsx` for desktop/inline/panel, mobile, keyboard/focus, locale, source groups and real events (FR-003, FR-005, FR-006, FR-013).
 
 ### Implementation
-- [ ] T022 [US2] Add allowlisted candidate and hydrated view contracts/resolver in new `backend/src/Portfolio.Application/Conversations/ConversationPresentation.cs`; integrate with ConversationService after grounding, read ProjectQueries only, drop invalid candidates independently (FR-004, FR-006).
-- [ ] T023 [US2] Update `backend/src/Portfolio.Infrastructure/Ai/Gemini/GeminiLanguageModelProvider.cs` and application AI contracts in `backend/src/Portfolio.Application/Ai/AiContracts.cs` for optional bounded proposal only; retain one attempt and strict answer validation (FR-004, FR-010).
-- [ ] T024 [US2] Implement v2 JSON/status negotiation and unchanged v1 mapping in `backend/src/Portfolio.Api/Conversations/ConversationEndpoints.cs` and `ConversationAvailability.cs` (same directory); allowlist proxy version headers in `frontend/src/app/api/conversations/conversation-proxy.ts` (FR-006, FR-013).
-- [ ] T025 [US2] Add versioned schema and client negotiation in `frontend/src/features/conversation/conversation-schema.ts`, `conversation-api.ts` (same directory); discard invalid optional view without losing core answer (FR-004, FR-006, FR-013).
-- [ ] T026 [US2] Extract host-neutral project view in new `frontend/src/features/projects/project-presentation.tsx` using `project-card.tsx` and canonical project contracts, injected detail navigation (FR-005, FR-008).
-- [ ] T027 [US2] Implement conversation-local inline/expanded detail panel and source/event view in `frontend/src/features/conversation/conversation.tsx`, `conversation.css` (same directory) and optional new `conversation-presentation.tsx` beside them; localized strings in `frontend/src/localization/messages.ts`; respect mobile focus/keyboard, no fabricated reasoning (FR-003, FR-005, FR-006, FR-013).
-- [ ] T028 [US2] Run US2 tests including existing proxy suite `frontend/src/app/api/conversations/conversation-proxy.test.ts`; verify v1 fallback and both locales (SC-003, SC-005).
+- [X] T022 [US2] Add allowlisted candidate and hydrated view contracts/resolver in new `backend/src/Portfolio.Application/Conversations/ConversationPresentation.cs`; integrate with ConversationService after grounding, read ProjectQueries only, drop invalid candidates independently (FR-004, FR-006).
+- [X] T023 [US2] Update `backend/src/Portfolio.Infrastructure/Ai/Gemini/GeminiLanguageModelProvider.cs` and application AI contracts in `backend/src/Portfolio.Application/Ai/AiContracts.cs` for optional bounded proposal only; retain one attempt and strict answer validation (FR-004, FR-010).
+- [X] T024 [US2] Implement v2 JSON/status negotiation and unchanged v1 mapping in `backend/src/Portfolio.Api/Conversations/ConversationEndpoints.cs` and `ConversationAvailability.cs` (same directory); allowlist proxy version headers in `frontend/src/app/api/conversations/conversation-proxy.ts` (FR-006, FR-013).
+- [X] T025 [US2] Add versioned schema and client negotiation in `frontend/src/features/conversation/conversation-schema.ts`, `conversation-api.ts` (same directory); discard invalid optional view without losing core answer (FR-004, FR-006, FR-013).
+- [X] T026 [US2] Extract host-neutral project view in new `frontend/src/features/projects/project-presentation.tsx` using `project-card.tsx` and canonical project contracts, injected detail navigation (FR-005, FR-008).
+- [X] T027 [US2] Implement conversation-local inline/expanded detail panel and source/event view in `frontend/src/features/conversation/conversation.tsx`, `conversation.css` (same directory) and optional new `conversation-presentation.tsx` beside them; localized strings in `frontend/src/localization/messages.ts`; respect mobile focus/keyboard, no fabricated reasoning (FR-003, FR-005, FR-006, FR-013).
+- [X] T028 [US2] Run US2 tests including existing proxy suite `frontend/src/app/api/conversations/conversation-proxy.test.ts`; verify v1 fallback and both locales (SC-003, SC-005).
 
 ## Phase 5: User Story 3 - Shared portfolio experience in MCP (P2)
 
@@ -76,7 +76,7 @@ description: "Test-first implementation tasks for conversational intelligence an
 ### Implementation
 - [ ] T031 [US3] Add bounded shared read-only fetch/search use case in `backend/src/Portfolio.Application/Knowledge/PublishedKnowledgeQueries.cs`, with shared query/retriever from T007, explicit locale/subject, current publication and no generation/session dependency (FR-007, FR-008).
 - [ ] T032 [US3] Register typed tools in `backend/src/Portfolio.Api/Mcp/PortfolioMcpTools.cs`, enforce existing policy in `PortfolioMcpRequestPolicy.cs` (same directory), preserve `PortfolioMcpResources.cs` CSP and catalog contracts; text fallback useful without Apps (FR-007, FR-008, FR-011).
-- [ ] T033 [US3] Adapt `frontend/src/mcp/project-explorer.tsx` and `portfolio-app.tsx` (same directory) to shared project presentation components from T026; host owns session/layout, no web generation or global sidebar promises (FR-008, FR-013).
+- [X] T033 [US3] Adapt `frontend/src/mcp/project-explorer.tsx` and `portfolio-app.tsx` (same directory) to shared project presentation components from T026; host owns session/layout, no web generation or global sidebar promises (FR-008, FR-013).
 - [ ] T034 [US3] Run US3 tests; document actual host verification requirement and any unsupported capability in `specs/012-conversational-intelligence/quickstart.md` (SC-003, SC-005).
 
 ## Phase 6: User Story 4 - Transparent and resilient interaction (P2)

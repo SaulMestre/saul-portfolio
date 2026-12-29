@@ -138,6 +138,10 @@ public sealed class ConversationQuestion
         return Facets is [QuestionFacet.Other] && _terms.Where(IsTopic).All(names.Contains) ? [QuestionFacet.Overview] : Facets;
     }
 
+    /// <summary>The visitor asks for the projects as a whole rather than for one subject.</summary>
+    public bool AsksForCatalog => !HasUnrecognizedTopic && Reference == SubjectReference.None &&
+        (_terms.Contains("projects") || _terms.Contains("proyectos"));
+
     public static ConversationQuestion Read(string message) => new(Split(message));
 
     /// <summary>Matches the leading distinctive title word, or at least two distinctive words of a longer title.</summary>

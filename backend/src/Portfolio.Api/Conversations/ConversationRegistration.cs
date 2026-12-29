@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
 using Portfolio.Application.Knowledge;
+using Portfolio.Application.Projects;
 using Portfolio.Infrastructure.Conversations;
 using Portfolio.Infrastructure.Ai.Gemini;
 using Portfolio.Infrastructure.Knowledge;
@@ -64,7 +65,8 @@ public static class ConversationRegistration
             provider.GetRequiredService<ConversationAdmission>(),
             provider.GetRequiredService<ConversationOptions>().Runtime,
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IConversationFailureDiagnostics>()));
+            provider.GetRequiredService<IConversationFailureDiagnostics>(),
+            provider.GetService<ProjectQueries>() is { } projects ? new ConversationPresentationResolver(projects) : null));
         if (configuration.GetValue<bool>("Knowledge:SemanticEnabled") &&
             services.Any(descriptor => descriptor.ServiceType == typeof(IKnowledgeDocumentStore)))
         {

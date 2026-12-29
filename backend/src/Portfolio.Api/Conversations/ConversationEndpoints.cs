@@ -57,8 +57,24 @@ public static class ConversationEndpoints
         return await next(invocation);
     }
 
-    private static IResult Status(HttpContext context, ConversationAvailability availability) =>
-        Results.Ok(new { available = availability.IsAvailable && context.Items.ContainsKey(PeerItemKey) });
+    private static IResult Status(HttpContext context, ConversationAvailability availability)
+    {
+        if (!ConversationContractVersion.TryRead(
+            context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo))
+        {
+            return InvalidRequest();
+        }
+
+        var available = availability.IsAvailable && context.Items.ContainsKey(PeerItemKey);
+        return isVersionTwo
+            ? Results.Ok(new
+            {
+                available,
+                contractVersion = ConversationContractVersion.Current,
+                streamingAvailable = false
+            })
+            : Results.Ok(new { available });
+    }
 
     private static async Task<IResult> Send(
         HttpContext context,
@@ -74,6 +90,12 @@ public static class ConversationEndpoints
             return Unavailable();
         }
 
+        if (!ConversationContractVersion.TryRead(
+            context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo))
+        {
+            return InvalidRequest();
+        }
+
         SendBody? body;
         try
         {
@@ -86,7 +108,7 @@ public static class ConversationEndpoints
 
         if (body is null || body.Message is null)
         {
-            return Problem(400, "conversation.invalid_request", "Invalid request");
+            return InvalidRequest();
         }
 
         if (body.Message.Length > ConversationLimits.MaximumMessageLength)
@@ -107,7 +129,7 @@ public static class ConversationEndpoints
             new ConversationRequest(body.RequestId, body.ConversationId, body.Locale ?? string.Empty, body.Message),
             cancellationToken);
         ConversationObservability.Record(response.Outcome, body.Locale ?? string.Empty, clock.GetElapsedTime(started));
-        return ToResult(response);
+        return ToResult(response, isVersionTwo);
     }
 
     private static async Task<IResult> Reset(
@@ -127,25 +149,13 @@ public static class ConversationEndpoints
         return Results.NoContent();
     }
 
-    private static IResult ToResult(ConversationResponse response) => response.Outcome switch
+    private static IResult ToResult(ConversationResponse response, bool isVersionTwo) => response.Outcome switch
     {
         AssistantOutcome.Supported or AssistantOutcome.InsufficientKnowledge or
-            AssistantOutcome.OutOfScope or AssistantOutcome.Restricted => Results.Ok(new
-            {
-                conversationId = response.ConversationId,
-                requestId = response.RequestId,
-                outcome = response.Outcome.ToWireValue(),
-                answer = response.Answer,
-                sources = response.Sources.Select(source => new
-                {
-                    id = source.Id,
-                    title = source.Title,
-                    locale = source.Locale,
-                    url = source.Url
-                }),
-                events = response.Events.Select(item => new { type = item.Type, status = item.Status })
-            }),
-        AssistantOutcome.InvalidRequest => Problem(400, "conversation.invalid_request", "Invalid request"),
+            AssistantOutcome.OutOfScope or AssistantOutcome.Restricted => Results.Ok(isVersionTwo
+                ? ConversationWire.VersionTwo(response)
+                : ConversationWire.VersionOne(response)),
+        AssistantOutcome.InvalidRequest => InvalidRequest(),
         AssistantOutcome.ExpiredSession => Problem(404, "conversation.session_expired", "Session expired"),
         AssistantOutcome.RequestInProgress => Problem(409, "conversation.request_in_progress", "Request in progress"),
         AssistantOutcome.RateLimited => RateLimited(),
@@ -153,6 +163,8 @@ public static class ConversationEndpoints
         AssistantOutcome.Timeout => Problem(504, "conversation.timeout", "Assistant timed out"),
         _ => Unavailable()
     };
+
+    private static IResult InvalidRequest() => Problem(400, "conversation.invalid_request", "Invalid request");
 
     private static IResult Busy() => new RetryAfterResult(
         Problem(503, "conversation.busy", "Assistant busy"), 5);

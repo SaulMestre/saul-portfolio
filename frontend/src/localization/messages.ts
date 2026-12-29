@@ -42,6 +42,10 @@ type Messages = {
   conversationHistoryLabel: string;
   conversationSourcesLabel: string;
   conversationSuggestionsLabel: string;
+  conversationPassages: string;
+  conversationClarifySubject: string;
+  conversationChecksLabel: string;
+  conversationChecks: Partial<Record<string, string>>;
   conversationBusyRetry: string;
   conversationBusyRetryOne: string;
   conversationOutcomes: Record<
@@ -224,6 +228,21 @@ export const messages = {
     conversationHistoryLabel: "Conversación",
     conversationSourcesLabel: "Fuentes",
     conversationSuggestionsLabel: "Preguntas sugeridas",
+    conversationPassages: "({count} fragmentos)",
+    conversationClarifySubject:
+      "¿A qué proyecto te refieres? Escribe su nombre para que pueda buscarlo.",
+    conversationChecksLabel: "Cómo se ha comprobado esta respuesta",
+    conversationChecks: {
+      "scope.in_scope": "La pregunta trata sobre este portfolio.",
+      "scope.out_of_scope": "La pregunta queda fuera de este portfolio.",
+      "scope.restricted": "La solicitud está restringida.",
+      "knowledge.supported": "Se ha encontrado información publicada que la respalda.",
+      "knowledge.insufficient": "No hay suficiente información publicada.",
+      "knowledge.unavailable": "No se pudo consultar la información publicada.",
+      "response.completed": "La respuesta y sus fuentes se han validado.",
+      "response.cancelled": "La respuesta se canceló.",
+      "response.unavailable": "No se pudo generar la respuesta.",
+    },
     conversationBusyRetry: "Inténtalo de nuevo en {seconds} segundos.",
     conversationBusyRetryOne: "Inténtalo de nuevo en 1 segundo.",
     conversationOutcomes: {
@@ -411,6 +430,20 @@ export const messages = {
     conversationHistoryLabel: "Conversation",
     conversationSourcesLabel: "Sources",
     conversationSuggestionsLabel: "Suggested questions",
+    conversationPassages: "({count} passages)",
+    conversationClarifySubject: "Which project do you mean? Type its name so I can look it up.",
+    conversationChecksLabel: "How this answer was checked",
+    conversationChecks: {
+      "scope.in_scope": "The question is about this portfolio.",
+      "scope.out_of_scope": "The question is outside this portfolio.",
+      "scope.restricted": "The request is restricted.",
+      "knowledge.supported": "Published information supporting it was found.",
+      "knowledge.insufficient": "There is not enough published information.",
+      "knowledge.unavailable": "Published information could not be read.",
+      "response.completed": "The answer and its sources were validated.",
+      "response.cancelled": "The answer was cancelled.",
+      "response.unavailable": "The answer could not be generated.",
+    },
     conversationBusyRetry: "Try again in {seconds} seconds.",
     conversationBusyRetryOne: "Try again in 1 second.",
     conversationOutcomes: {

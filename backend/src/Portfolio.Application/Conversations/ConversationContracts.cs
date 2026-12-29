@@ -110,6 +110,9 @@ public sealed record ConversationResponse(
     /// <summary>Not part of the version 1 wire contract.</summary>
     public IReadOnlyList<ConversationSourceGroup> SourceGroups { get; init; } = [];
 
+    /// <summary>Not part of the version 1 wire contract.</summary>
+    public IReadOnlyList<PresentationView> Presentations { get; init; } = [];
+
     /// <summary>Not part of the version 1 wire contract, which reports insufficient knowledge instead.</summary>
     public ConversationClarification? Clarification { get; init; }
 }

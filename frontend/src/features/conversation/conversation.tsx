@@ -3,24 +3,22 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "../../components/ui/button";
 import { messages, type Locale } from "../../localization/messages";
+import type { ProjectDetail } from "../projects/project-contract";
+import { useProjectDetail } from "../projects/use-project-detail";
+import { ConversationAnswer } from "./conversation-answer";
 import { resetConversation, sendConversationMessage } from "./conversation-api";
+import { ConversationDetailPanel } from "./conversation-presentation";
 import {
-  isSafeCitationUrl,
   maximumMessageLength,
   type ConversationFailure,
-  type ConversationOutcome,
-  type ConversationSource,
+  type ConversationResponse,
+  type ConversationVersion,
 } from "./conversation-schema";
+import { loadProjectDetail } from "./project-detail-api";
 
 type Entry =
   | { id: string; role: "user"; text: string }
-  | {
-      id: string;
-      role: "assistant";
-      outcome: ConversationOutcome;
-      answer: string | null;
-      sources: readonly ConversationSource[];
-    };
+  | { id: string; role: "assistant"; response: ConversationResponse };
 
 type PendingRequest = { requestId: string; message: string };
 
@@ -31,7 +29,9 @@ type Phase =
   | { kind: "cleared" }
   | { kind: "failed"; failure: ConversationFailure; retryAfterSeconds: number | null };
 
-export function Conversation({ locale }: { locale: Locale }) {
+type ConversationProps = { locale: Locale; version?: ConversationVersion };
+
+export function Conversation({ locale, version = 1 }: ConversationProps) {
   const copy = messages[locale];
   const [entries, setEntries] = useState<readonly Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -40,6 +40,8 @@ export function Conversation({ locale }: { locale: Locale }) {
   const [pending, setPending] = useState<PendingRequest | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
+  const panelTriggerRef = useRef<HTMLElement | null>(null);
+  const detail = useProjectDetail(loadProjectDetail, locale);
 
   useEffect(() => {
     return () => {
@@ -60,6 +62,7 @@ export function Conversation({ locale }: { locale: Locale }) {
     const result = await sendConversationMessage(
       { requestId: request.requestId, conversationId, locale, message: request.message },
       controller.signal,
+      version,
     );
     if (controllerRef.current !== controller) return;
     controllerRef.current = null;
@@ -68,13 +71,7 @@ export function Conversation({ locale }: { locale: Locale }) {
       setConversationId(result.response.conversationId);
       setEntries((current) => [
         ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          outcome: result.response.outcome,
-          answer: result.response.answer,
-          sources: result.response.sources,
-        },
+        { id: crypto.randomUUID(), role: "assistant", response: result.response },
       ]);
       setPending(null);
       setPhase({ kind: "idle" });
@@ -121,6 +118,7 @@ export function Conversation({ locale }: { locale: Locale }) {
     setPending(null);
     setDraft("");
     setPhase({ kind: "cleared" });
+    detail.close();
     if (previous) await resetConversation(previous);
   }
 
@@ -129,8 +127,27 @@ export function Conversation({ locale }: { locale: Locale }) {
     fieldRef.current?.focus();
   }
 
+  function openProject(id: string, trigger: HTMLElement) {
+    panelTriggerRef.current = trigger;
+    void detail.open(id);
+  }
+
+  function showProject(project: ProjectDetail, trigger: HTMLElement) {
+    panelTriggerRef.current = trigger;
+    detail.show(project);
+  }
+
+  function closePanel() {
+    detail.close();
+    const trigger = panelTriggerRef.current;
+    (trigger?.isConnected ? trigger : fieldRef.current)?.focus();
+  }
+
   return (
-    <div className="conversation">
+    <div
+      className="conversation"
+      data-panel={detail.state.status === "closed" ? undefined : "open"}
+    >
       <div role="log" aria-label={copy.conversationHistoryLabel} className="conversation-log">
         {entries.length > 0 && (
           <ol className="conversation-entries">
@@ -140,7 +157,7 @@ export function Conversation({ locale }: { locale: Locale }) {
                 className="conversation-entry"
                 data-role={entry.role}
                 data-testid={entry.role === "assistant" ? "assistant-entry" : undefined}
-                data-outcome={entry.role === "assistant" ? entry.outcome : undefined}
+                data-outcome={entry.role === "assistant" ? entry.response.outcome : undefined}
               >
                 <strong className="conversation-speaker">
                   {entry.role === "user" ? copy.conversationYou : copy.conversationAssistant}
@@ -148,37 +165,27 @@ export function Conversation({ locale }: { locale: Locale }) {
                 {entry.role === "user" ? (
                   <p className="conversation-text">{entry.text}</p>
                 ) : (
-                  <>
-                    <p className="conversation-text">
-                      {entry.outcome === "supported"
-                        ? entry.answer
-                        : copy.conversationOutcomes[entry.outcome]}
-                    </p>
-                    {entry.sources.length > 0 && (
-                      <ul
-                        aria-label={copy.conversationSourcesLabel}
-                        className="conversation-sources"
-                      >
-                        {entry.sources.map((source) => (
-                          <li key={source.id}>
-                            {isSafeCitationUrl(source.url) ? (
-                              <a href={source.url} rel="noopener noreferrer nofollow">
-                                {source.title}
-                              </a>
-                            ) : (
-                              source.title
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
+                  <ConversationAnswer
+                    locale={locale}
+                    response={entry.response}
+                    onOpen={openProject}
+                    onShow={showProject}
+                  />
                 )}
               </li>
             ))}
           </ol>
         )}
       </div>
+
+      {detail.state.status !== "closed" && (
+        <ConversationDetailPanel
+          locale={locale}
+          state={detail.state}
+          onRetry={(id) => void detail.open(id)}
+          onClose={closePanel}
+        />
+      )}
 
       <form className="conversation-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="portfolio-question">

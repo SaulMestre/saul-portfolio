@@ -1,9 +1,12 @@
 import { isIP } from "node:net";
 import {
   conversationFailureFromProblem,
-  conversationResponseSchema,
   conversationStatusSchema,
+  conversationStatusV2Schema,
+  conversationVersionHeader,
+  parseConversationResponse,
   type ConversationFailure,
+  type ConversationVersion,
 } from "../../../features/conversation/conversation-schema";
 
 const maximumRequestBytes = 8 * 1024;
@@ -151,13 +154,14 @@ async function callBackend(
   configuration: Configuration,
   path: string,
   method: "GET" | "POST" | "DELETE",
-  body?: ArrayBuffer,
+  { version = 1, body }: { version?: ConversationVersion; body?: ArrayBuffer } = {},
 ): Promise<Upstream> {
   const headers = new Headers({
     Accept: "application/json",
     Authorization: `Bearer ${configuration.token}`,
     "X-Portfolio-Conversation-Peer": configuration.peer,
   });
+  if (version === 2) headers.set(conversationVersionHeader, "2");
   if (body) headers.set("Content-Type", "application/json");
 
   try {
@@ -201,12 +205,25 @@ function mapUpstreamFailure(response: Response, text: string): Response {
   );
 }
 
+// Only the fixed supported value is ever forwarded.
+function readVersion(request: Request): ConversationVersion | null {
+  const value = request.headers.get(conversationVersionHeader);
+  if (value === null) return 1;
+  return value === "2" ? 2 : null;
+}
+
 export async function proxyStatus(request: Request): Promise<Response> {
   const configuration = readConfiguration(request);
-  if (!configuration) return json({ available: false });
-  const upstream = await callBackend(request, configuration, "/api/conversations/status", "GET");
+  const version = readVersion(request);
+  if (!configuration || version === null) return json({ available: false });
+  const upstream = await callBackend(request, configuration, "/api/conversations/status", "GET", {
+    version,
+  });
   if (upstream.problem) return json({ available: false });
-  const parsed = conversationStatusSchema.safeParse(parseJson(upstream.text));
+  const body = parseJson(upstream.text);
+  const current = version === 2 ? conversationStatusV2Schema.safeParse(body) : null;
+  if (current?.success) return json(current.data);
+  const parsed = conversationStatusSchema.safeParse(body);
   return json({ available: parsed.success && parsed.data.available });
 }
 
@@ -214,6 +231,9 @@ export async function proxyMessage(request: Request): Promise<Response> {
   if (!isSameOrigin(request)) return problem("forbidden");
   const configuration = readConfiguration(request);
   if (!configuration) return problem("unavailable");
+
+  const version = readVersion(request);
+  if (version === null) return problem("invalid_request");
 
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const body = await readBoundedBody(request);
@@ -225,11 +245,11 @@ export async function proxyMessage(request: Request): Promise<Response> {
     configuration,
     "/api/conversations/messages",
     "POST",
-    body,
+    { version, body },
   );
   if (upstream.problem) return upstream.problem;
-  const parsed = conversationResponseSchema.safeParse(parseJson(upstream.text));
-  return parsed.success ? json(parsed.data) : problem("unavailable");
+  const answer = parseConversationResponse(parseJson(upstream.text), version);
+  return answer ? json(answer) : problem("unavailable");
 }
 
 export async function proxyReset(request: Request, conversationId: string): Promise<Response> {

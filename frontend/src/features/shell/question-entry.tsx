@@ -4,18 +4,19 @@ import { useEffect, useState } from "react";
 import { Card } from "../../components/ui/card";
 import { messages, type Locale } from "../../localization/messages";
 import { Conversation } from "../conversation/conversation";
-import { getConversationStatus } from "../conversation/conversation-api";
-
-type Availability = "checking" | "available" | "unavailable";
+import {
+  getConversationCapabilities,
+  type ConversationCapabilities,
+} from "../conversation/conversation-api";
 
 export function QuestionEntry({ locale }: { locale: Locale }) {
   const copy = messages[locale];
-  const [availability, setAvailability] = useState<Availability>("checking");
+  const [capabilities, setCapabilities] = useState<ConversationCapabilities | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    void getConversationStatus(controller.signal).then((available) => {
-      if (!controller.signal.aborted) setAvailability(available ? "available" : "unavailable");
+    void getConversationCapabilities(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setCapabilities(result);
     });
     return () => controller.abort();
   }, []);
@@ -34,8 +35,8 @@ export function QuestionEntry({ locale }: { locale: Locale }) {
             <p className="text-sm text-ink-muted">{copy.assistantLabel}</p>
           </div>
         </div>
-        {availability === "available" ? (
-          <Conversation locale={locale} />
+        {capabilities?.available ? (
+          <Conversation locale={locale} version={capabilities.version} />
         ) : (
           <>
             <label className="sr-only" htmlFor="portfolio-question">
@@ -54,7 +55,7 @@ export function QuestionEntry({ locale }: { locale: Locale }) {
               role="status"
               className="mt-3 text-sm text-ink-muted"
             >
-              {availability === "checking" ? copy.questionChecking : copy.questionUnavailable}
+              {capabilities === null ? copy.questionChecking : copy.questionUnavailable}
             </p>
             <ul className="mt-4 flex flex-wrap gap-2" role="list">
               {copy.questionExamples.map((example) => (

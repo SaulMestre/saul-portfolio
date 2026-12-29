@@ -147,6 +147,41 @@ describe("status route", () => {
   });
 });
 
+describe("version negotiation", () => {
+  const versionTwo = { "x-portfolio-conversation-version": "2" };
+  const capabilities = { available: true, contractVersion: 2, streamingAvailable: false };
+  const status = (headers: Record<string, string>) =>
+    GET(browserRequest("/api/conversations/status", {}, headers));
+
+  it("forwards only the supported version and returns validated capabilities", async () => {
+    const fetchMock = stubUpstream(Response.json(capabilities));
+    expect(await (await status(versionTwo)).json()).toEqual(capabilities);
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("x-portfolio-conversation-version")).toBe("2");
+  });
+
+  it("reports a legacy backend without inventing a version", async () => {
+    stubUpstream(Response.json({ available: true }));
+    expect(await (await status(versionTwo)).json()).toEqual({ available: true });
+  });
+
+  it("rejects unknown versions without calling the backend", async () => {
+    const fetchMock = stubUpstream();
+    const unknown = { "x-portfolio-conversation-version": "3" };
+    expect(await (await status(unknown)).json()).toEqual({ available: false });
+    expect((await POST(post(validBody, unknown))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("drops an invalid extension but never relaxes the version 1 response", async () => {
+    const extended = { ...upstreamAnswer, presentations: [{ kind: "html", data: "<script>" }] };
+    stubUpstream(Response.json(extended));
+    expect(await (await POST(post(validBody, versionTwo))).json()).toEqual(upstreamAnswer);
+    stubUpstream(Response.json(extended));
+    expect((await POST(post())).status).toBe(503);
+  });
+});
+
 describe("message route", () => {
   it("forwards a validated body with bearer auth and trusted peer metadata only", async () => {
     const fetchMock = stubUpstream();

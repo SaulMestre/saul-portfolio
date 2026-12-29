@@ -263,6 +263,67 @@ public sealed class ConversationEndpointTests
             "/api/conversations/status", peer: "203.0.113.9"))).StatusCode);
     }
 
+    [Fact]
+    public async Task WithoutNegotiationTheVersionOneShapeIsUnchanged()
+    {
+        await using var app = new Fixture();
+
+        var status = await Json(await app.Client.SendAsync(app.Request(HttpMethod.Get, "/api/conversations/status")));
+        var answer = await Json(await app.Send("What is published?"));
+
+        Assert.Equal(["available"], Names(status));
+        Assert.Equal(["conversationId", "requestId", "outcome", "answer", "sources", "events"], Names(answer));
+        Assert.Equal(["id", "title", "locale", "url"], Names(answer.GetProperty("sources")[0]));
+    }
+
+    [Fact]
+    public async Task VersionTwoAddsOnlyResolvedOptionalExtensions()
+    {
+        await using var app = new Fixture(behavior: (request, _) => Task.FromResult(LanguageModelResult.Success(
+            AssistantAnswerKind.Supported, "ok", [request.Evidence[0].Id], AiUsage.None,
+            [new LanguageModelPresentation("projectDetail", ["professional-portfolio"])])));
+
+        var status = await Json(await app.Client.SendAsync(
+            app.Request(HttpMethod.Get, "/api/conversations/status", version: "2")));
+        var answer = await Json(await app.Send("Which projects have you built?", version: "2"));
+        var clarification = await Json(await app.Send("What does it use?", version: "2"));
+
+        Assert.Equal(2, status.GetProperty("contractVersion").GetInt32());
+        Assert.True(status.TryGetProperty("streamingAvailable", out _));
+        var group = answer.GetProperty("sourceGroups")[0];
+        Assert.Equal(answer.GetProperty("sources")[0].GetProperty("id").GetGuid(), group.GetProperty("passageIds")[0].GetGuid());
+        Assert.False(group.TryGetProperty("url", out _));
+        var view = answer.GetProperty("presentations")[0];
+        Assert.Equal((1, "projectDetail"), (view.GetProperty("version").GetInt32(), view.GetProperty("kind").GetString()));
+        Assert.Equal("professional-portfolio", view.GetProperty("data").GetProperty("id").GetString());
+        Assert.False(answer.TryGetProperty("clarification", out _));
+        Assert.Equal("subject", clarification.GetProperty("clarification").GetString());
+        Assert.Equal("insufficient_knowledge", clarification.GetProperty("outcome").GetString());
+        Assert.False(clarification.TryGetProperty("sourceGroups", out _));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("3")]
+    [InlineData("two")]
+    [InlineData("2, 2")]
+    public async Task UnknownVersionIsRejectedBeforeAdmission(string version)
+    {
+        await using var app = new Fixture();
+
+        var send = await app.Send("hello", version: version);
+        var status = await app.Client.SendAsync(
+            app.Request(HttpMethod.Get, "/api/conversations/status", version: version));
+
+        Assert.Equal(HttpStatusCode.BadRequest, send.StatusCode);
+        Assert.Equal("conversation.invalid_request", (await Json(send)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, status.StatusCode);
+        Assert.Equal(0, app.Provider.Calls);
+    }
+
+    private static string[] Names(JsonElement element) =>
+        [.. element.EnumerateObject().Select(property => property.Name)];
+
     private static async Task<JsonElement> Json(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
 
@@ -345,13 +406,19 @@ public sealed class ConversationEndpointTests
         public IServiceProvider Services => _factory.Services;
 
         public HttpRequestMessage Request(
-            HttpMethod method, string path, HttpContent? content = null, string? peer = Peer)
+            HttpMethod method, string path, HttpContent? content = null, string? peer = Peer,
+            string? version = null)
         {
             var request = new HttpRequestMessage(method, path) { Content = content };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
             if (peer is not null)
             {
                 request.Headers.Add(ConversationEndpoints.PeerHeader, peer);
+            }
+
+            if (version is not null)
+            {
+                request.Headers.TryAddWithoutValidation(ConversationContractVersion.Header, version);
             }
 
             return request;
@@ -361,9 +428,10 @@ public sealed class ConversationEndpointTests
             string message,
             Guid? conversationId = null,
             string locale = "en",
-            string? peer = Peer) =>
+            string? peer = Peer,
+            string? version = null) =>
             Client.SendAsync(Request(HttpMethod.Post, "/api/conversations/messages",
-                JsonContent.Create(new { requestId = Guid.NewGuid(), conversationId, locale, message }), peer));
+                JsonContent.Create(new { requestId = Guid.NewGuid(), conversationId, locale, message }), peer, version));
 
         public async ValueTask DisposeAsync()
         {

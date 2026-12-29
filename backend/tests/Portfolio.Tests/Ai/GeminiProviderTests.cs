@@ -37,6 +37,34 @@ public sealed class GeminiProviderTests
     }
 
     [Theory]
+    [InlineData("""[{"kind":"projectDetail","projectIds":["alpha"]}]""", 1)]
+    [InlineData("""[{"kind":"projectDetail"},{"kind":"technologies","projectIds":["alpha"]}]""", 1)]
+    [InlineData("""[{"kind":7,"projectIds":["alpha"]},"text"]""", 0)]
+    [InlineData("""{"kind":"projectDetail"}""", 0)]
+    [InlineData("null", 0)]
+    public async Task MalformedPresentationProposalsNeverInvalidateTheAnswer(string proposals, int expected)
+    {
+        var id = Guid.NewGuid();
+        var answer = $$"""{"outcome":"supported","answer":"Synthetic","sourceIds":["{{id}}"],"presentations":{{proposals}}}""";
+        var handler = new StubHandler(JsonSerializer.Serialize(new
+        {
+            candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = answer } } } } }
+        }));
+        using var transport = new GeminiTransport(new HttpClient(handler), "synthetic");
+        var provider = new GeminiLanguageModelProvider(transport, new LanguageModelOptions { Model = "synthetic" });
+        var request = new LanguageModelRequest("system", "en", [], "question", [new LanguageModelEvidence(id, "a", "b")]);
+
+        var result = await provider.GenerateAsync(
+            request with { Projects = [new LanguageModelProject("alpha", "Alpha")] }, default);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(expected, result.Presentations.Count);
+        Assert.Contains("\"maxItems\":2", handler.Body, StringComparison.Ordinal);
+        await provider.GenerateAsync(request, default);
+        Assert.DoesNotContain("maxItems", handler.Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(EmbeddingPurpose.Document, "RETRIEVAL_DOCUMENT")]
     [InlineData(EmbeddingPurpose.Query, "RETRIEVAL_QUERY")]
     public async Task EmbeddingsUseCorrectTaskAndDimensions(EmbeddingPurpose purpose, string task)

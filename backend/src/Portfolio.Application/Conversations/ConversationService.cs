@@ -10,7 +10,8 @@ public sealed class ConversationService(
     ConversationAdmission admission,
     ConversationRuntimeOptions options,
     TimeProvider clock,
-    IConversationFailureDiagnostics? diagnostics = null)
+    IConversationFailureDiagnostics? diagnostics = null,
+    ConversationPresentationResolver? presentations = null)
 {
     public async Task<ConversationResponse> SendAsync(ConversationRequest request, CancellationToken cancellationToken)
     {
@@ -123,7 +124,7 @@ public sealed class ConversationService(
         }
 
         var result = await AiProviderGuard.GenerateAsync(
-            languageModel, CreateProviderRequest(turn, focus, evidence), cancellationToken);
+            languageModel, CreateProviderRequest(turn, question, focus, evidence), cancellationToken);
         if (result.Succeeded)
         {
             return Interpret(turn, question, evidence, result);
@@ -135,19 +136,22 @@ public sealed class ConversationService(
             new ConversationEvent("response", "unavailable"));
     }
 
-    private static LanguageModelRequest CreateProviderRequest(
-        PendingTurn turn, ConversationFocus focus, FocusedEvidence evidence)
+    private LanguageModelRequest CreateProviderRequest(
+        PendingTurn turn, ConversationQuestion question, ConversationFocus focus, FocusedEvidence evidence)
     {
+        var projects = presentations?.Eligible(question, turn.Request.Locale, evidence.Items)
+            .Select(project => new LanguageModelProject(project.Id, project.Title)).ToArray() ?? [];
         var history = turn.Session.Turns
             .Select(item => new LanguageModelTurn(item.Role == ConversationRole.Visitor, item.Text))
             .ToArray();
         return new LanguageModelRequest(
-            ConversationPolicy.Instructions(turn.Request.Locale), turn.Request.Locale, history, turn.Message,
+            ConversationPolicy.Instructions(turn.Request.Locale, projects.Length > 0), turn.Request.Locale, history, turn.Message,
             evidence.Items.Select(item => new LanguageModelEvidence(item.Id, item.Title, item.Text)).ToArray())
         {
             Focus = evidence.Items.Select(ConversationFocusResolver.SubjectOf)
                 .Where(subject => ConversationFocusResolver.Includes(evidence.Subjects, subject))
                 .Select(subject => subject.Title).Distinct(StringComparer.Ordinal).ToArray(),
+            Projects = projects,
             Discussed = focus.Kind == FocusKind.Exploration ? Discussed(turn.Session.Outline, evidence.Items) : []
         };
     }
@@ -199,7 +203,8 @@ public sealed class ConversationService(
         var subjects = ConversationFocusResolver.Answered(question, evidence, cited);
         return Complete(turn, AssistantOutcome.Supported,
             [new("scope", "in_scope"), new("knowledge", "supported"), new("response", "completed")],
-            new TurnTopics(subjects, question.FacetsAbout(subjects)), answer, cited);
+            new TurnTopics(subjects, question.FacetsAbout(subjects)), answer, cited,
+            views: presentations?.Resolve(question, turn.Request.Locale, cited, result.Presentations));
     }
 
     // An unanswered question about a new subject clears the focus so that a later "it" cannot revert to a stale one.
@@ -219,14 +224,16 @@ public sealed class ConversationService(
         TurnTopics? topics,
         string? answer = null,
         IReadOnlyList<PublishedKnowledgeItem>? cited = null,
-        ConversationClarification? clarification = null)
+        ConversationClarification? clarification = null,
+        IReadOnlyList<PresentationView>? views = null)
     {
         var sources = (cited ?? []).Select(item => new ConversationSource(item.Id, item.Title, item.Locale, null)).ToArray();
         var response = new ConversationResponse(
             turn.Session.ConversationId, turn.Request.RequestId, outcome, answer, sources, events)
         {
             SourceGroups = ConversationSourceGrouping.Group(cited ?? []),
-            Clarification = clarification
+            Clarification = clarification,
+            Presentations = views ?? []
         };
         turn.Session.Complete(response, turn.Message, answer, topics);
         return response;

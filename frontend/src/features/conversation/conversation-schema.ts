@@ -1,4 +1,14 @@
 import { z } from "zod";
+import {
+  projectDetailSchema,
+  projectListSchema,
+  projectSummarySchema,
+  projectTechnologiesSchema,
+} from "../projects/project-contract";
+
+// An absent header selects version 1, whose shape never changes.
+export const conversationVersionHeader = "X-Portfolio-Conversation-Version";
+export type ConversationVersion = 1 | 2;
 
 export const conversationLocales = ["en", "es"] as const;
 export const conversationOutcomes = [
@@ -24,6 +34,9 @@ const maximumAnswerLength = 4000;
 const maximumSources = 10;
 const maximumEvents = 10;
 const maximumUrlLength = 2048;
+const maximumPresentations = 2;
+const maximumPresentedProjects = 5;
+const maximumPresentationBytes = 32 * 1024;
 
 export type ConversationOutcome = (typeof conversationOutcomes)[number];
 export type ConversationFailure = (typeof conversationFailures)[number];
@@ -74,11 +87,102 @@ export const conversationResponseSchema = z
       : value.answer === null,
   );
 
+const sourceGroupSchema = z.strictObject({
+  documentId: z.guid(),
+  revisionId: z.guid(),
+  title: z.string().min(1).max(300),
+  locale: z.enum(conversationLocales),
+  url: z.string().max(maximumUrlLength).nullable().optional(),
+  passageIds: z.array(z.guid()).min(1).max(maximumSources),
+});
+
+const presentationSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    version: z.literal(1),
+    kind: z.literal("projectList"),
+    data: projectListSchema.extend({
+      projects: z.array(projectSummarySchema).min(1).max(maximumPresentedProjects),
+    }),
+  }),
+  z.strictObject({
+    version: z.literal(1),
+    kind: z.literal("projectDetail"),
+    data: projectDetailSchema,
+  }),
+  z.strictObject({
+    version: z.literal(1),
+    kind: z.literal("technologies"),
+    data: z.strictObject({
+      projects: z.array(projectTechnologiesSchema).min(1).max(maximumPresentedProjects),
+    }),
+  }),
+]);
+
 export const conversationStatusSchema = z.strictObject({ available: z.boolean() });
+export const conversationStatusV2Schema = conversationStatusSchema.extend({
+  contractVersion: z.literal(2),
+  streamingAvailable: z.boolean(),
+});
 
 export type ConversationRequest = z.infer<typeof conversationRequestSchema>;
-export type ConversationResponse = z.infer<typeof conversationResponseSchema>;
 export type ConversationSource = z.infer<typeof sourceSchema>;
+export type ConversationEvent = z.infer<typeof eventSchema>;
+export type ConversationSourceGroup = z.infer<typeof sourceGroupSchema>;
+export type ConversationPresentation = z.infer<typeof presentationSchema>;
+export type ConversationResponse = z.infer<typeof conversationResponseSchema> & {
+  sourceGroups?: readonly ConversationSourceGroup[];
+  presentations?: readonly ConversationPresentation[];
+  clarification?: "subject";
+};
+
+/**
+ * The core is always strict. Each version 2 extension is validated on its own and omitted when invalid, so a
+ * malformed view never hides a valid answer.
+ */
+export function parseConversationResponse(
+  value: unknown,
+  version: ConversationVersion,
+): ConversationResponse | null {
+  if (version === 1 || typeof value !== "object" || value === null) {
+    return conversationResponseSchema.safeParse(value).data ?? null;
+  }
+  const { sourceGroups, presentations, clarification, ...rest } = value as Record<string, unknown>;
+  const core = conversationResponseSchema.safeParse(rest);
+  if (!core.success) return null;
+
+  const response: ConversationResponse = { ...core.data };
+  const groups = parseSourceGroups(sourceGroups, core.data.sources);
+  const views = core.data.outcome === "supported" ? parsePresentations(presentations) : [];
+  if (groups.length > 0) response.sourceGroups = groups;
+  if (views.length > 0) response.presentations = views;
+  if (clarification === "subject" && core.data.outcome === "insufficient_knowledge") {
+    response.clarification = clarification;
+  }
+  return response;
+}
+
+// Groups replace the source list on screen, so they must cover exactly the validated citations.
+function parseSourceGroups(
+  value: unknown,
+  sources: readonly ConversationSource[],
+): ConversationSourceGroup[] {
+  const parsed = z.array(sourceGroupSchema).max(maximumSources).safeParse(value);
+  if (!parsed.success) return [];
+  const passages = parsed.data.flatMap((group) => group.passageIds);
+  const cited = new Set(sources.map((source) => source.id));
+  const isExact =
+    passages.length === cited.size &&
+    new Set(passages).size === passages.length &&
+    passages.every((id) => cited.has(id));
+  return isExact ? parsed.data : [];
+}
+
+function parsePresentations(value: unknown): ConversationPresentation[] {
+  if (!Array.isArray(value) || value.length > maximumPresentations) return [];
+  const views = value.flatMap((item: unknown) => presentationSchema.safeParse(item).data ?? []);
+  const bytes = new TextEncoder().encode(JSON.stringify(views.map((view) => view.data))).length;
+  return bytes <= maximumPresentationBytes ? views : [];
+}
 
 const problemSchema = z.looseObject({
   type: z.string().optional(),

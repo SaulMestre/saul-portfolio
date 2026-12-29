@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  getConversationStatus,
+  getConversationCapabilities,
   resetConversation,
   sendConversationMessage,
 } from "./conversation-api";
@@ -34,26 +34,41 @@ function json(body: unknown, init?: ResponseInit) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("getConversationStatus", () => {
-  it("reads availability from the fixed same-origin path", async () => {
-    const fetchMock = stubFetch(json({ available: true }));
-    expect(await getConversationStatus()).toBe(true);
+const unavailable = { available: false, version: 1, streaming: false };
+
+describe("getConversationCapabilities", () => {
+  it("negotiates version 2 on the fixed same-origin path", async () => {
+    const fetchMock = stubFetch(
+      json({ available: true, contractVersion: 2, streamingAvailable: false }),
+    );
+    expect(await getConversationCapabilities()).toEqual({
+      available: true,
+      version: 2,
+      streaming: false,
+    });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/conversations/status");
     expect(init.method).toBe("GET");
     expect(init.cache).toBe("no-store");
     expect(init.credentials).toBe("omit");
+    expect(new Headers(init.headers).get("x-portfolio-conversation-version")).toBe("2");
+  });
+
+  it("falls back to version 1 when the server does not advertise a version", async () => {
+    stubFetch(json({ available: true }));
+    expect(await getConversationCapabilities()).toEqual({ ...unavailable, available: true });
   });
 
   it.each([
     ["unavailable status", json({ available: false })],
     ["server error", json({}, { status: 503 })],
     ["malformed body", json({ available: "yes" })],
+    ["unknown contract", json({ available: true, contractVersion: 3, streamingAvailable: true })],
     ["non-json body", new Response("nope")],
     ["network failure", new TypeError("offline")],
   ])("fails closed on %s", async (_name, response) => {
     stubFetch(response);
-    expect(await getConversationStatus()).toBe(false);
+    expect(await getConversationCapabilities()).toEqual(unavailable);
   });
 });
 
@@ -70,6 +85,16 @@ describe("sendConversationMessage", () => {
       Accept: "application/json",
     });
     expect(JSON.parse(init.body as string)).toEqual(request);
+  });
+
+  it("requests version 2 explicitly and keeps the answer when an extension is invalid", async () => {
+    const fetchMock = stubFetch(json({ ...answer, presentations: [{ kind: "html" }] }));
+    expect(await sendConversationMessage(request, undefined, 2)).toEqual({
+      ok: true,
+      response: answer,
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new Headers(init.headers).get("x-portfolio-conversation-version")).toBe("2");
   });
 
   it("does not call the network for an invalid request", async () => {

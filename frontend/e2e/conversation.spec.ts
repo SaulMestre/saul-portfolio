@@ -137,3 +137,81 @@ for (const locale of locales) {
     expect(messages).toEqual([]);
   });
 }
+
+const project = { id: "synthetic", title: "Synthetic project", summary: "Synthetic summary" };
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 320, height: 720 },
+]) {
+  test(`project view expands accessibly at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route("**/api/conversations/status", (route) =>
+      route.fulfill({
+        json: { available: true, contractVersion: 2, streamingAvailable: false },
+      }),
+    );
+    await page.route("**/api/conversations/messages", (route) =>
+      route.fulfill({
+        json: {
+          conversationId,
+          requestId: (route.request().postDataJSON() as { requestId: string }).requestId,
+          outcome: "supported",
+          answer: "Synthetic grounded answer.",
+          sources: [{ id: conversationId, title: "Synthetic source", locale: "en", url: null }],
+          events: [{ type: "knowledge", status: "supported" }],
+          sourceGroups: [
+            {
+              documentId: conversationId,
+              revisionId: conversationId,
+              title: "Synthetic source",
+              locale: "en",
+              passageIds: [conversationId],
+            },
+          ],
+          presentations: [
+            { version: 1, kind: "projectList", data: { locale: "en", projects: [project] } },
+          ],
+        },
+      }),
+    );
+    await page.route("**/api/projects/synthetic?locale=en", (route) =>
+      route.fulfill({
+        json: { ...project, detail: "Synthetic detail", technologies: ["React", "PostgreSQL"] },
+      }),
+    );
+
+    await page.goto("/en");
+    const main = page.getByRole("main");
+    const field = main.getByRole("textbox", { name: locales[1].label });
+    await field.fill("Which projects?");
+    await main.getByRole("button", { name: locales[1].send }).click();
+    const open = main.getByRole("button", { name: "Explore: Synthetic project" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+
+    const panel = main.getByRole("region", { name: "Project details" });
+    await expect(panel).toBeFocused();
+    await expect(panel).toContainText("Synthetic detail");
+    await expect(field).toBeEnabled();
+    const [panelBox, fieldBox, logBox] = await Promise.all([
+      panel.boundingBox(),
+      field.boundingBox(),
+      main.getByRole("log").boundingBox(),
+    ]);
+    if (!panelBox || !fieldBox || !logBox) throw new Error("Expected a visible layout.");
+    if (viewport.width >= 1024) {
+      expect(panelBox.x).toBeGreaterThanOrEqual(logBox.x + logBox.width);
+    } else {
+      expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(fieldBox.y);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    expect(await scanAccessibility(page)).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(open).toBeFocused();
+  });
+}
