@@ -9,8 +9,10 @@ namespace Portfolio.Tests.Ai;
 
 public sealed class GeminiProviderTests
 {
-    [Fact]
-    public async Task GenerationMapsStructuredAnswerAndUsage()
+    [Theory]
+    [InlineData("synthetic")]
+    [InlineData("gemini-3.5-flash-lite")]
+    public async Task GenerationMapsStructuredAnswerAndUsage(string modelId)
     {
         var id = Guid.NewGuid();
         var answer = JsonSerializer.Serialize(new { outcome = "supported", answer = "Synthetic answer", sourceIds = new[] { id } });
@@ -21,7 +23,7 @@ public sealed class GeminiProviderTests
         });
         var handler = new StubHandler(response);
         using var transport = new GeminiTransport(new HttpClient(handler), "synthetic");
-        var provider = new GeminiLanguageModelProvider(transport, new LanguageModelOptions { Model = "synthetic" });
+        var provider = new GeminiLanguageModelProvider(transport, new LanguageModelOptions { Model = modelId });
 
         var result = await provider.GenerateAsync(new LanguageModelRequest("system", "en", [], "question",
             [new LanguageModelEvidence(id, "approved", "content")]), default);
@@ -29,7 +31,7 @@ public sealed class GeminiProviderTests
         Assert.True(result.Succeeded);
         Assert.Equal(id, Assert.Single(result.SourceIds));
         Assert.Equal(12, result.Usage.InputTokens);
-        Assert.Contains("generateContent", handler.Path, StringComparison.Ordinal);
+        Assert.Equal($"/v1beta/models/{modelId}:generateContent", handler.Path);
         Assert.Contains("systemInstruction", handler.Body, StringComparison.Ordinal);
         Assert.Contains("responseJsonSchema", handler.Body, StringComparison.Ordinal);
     }
@@ -43,14 +45,43 @@ public sealed class GeminiProviderTests
         using var transport = new GeminiTransport(new HttpClient(handler), "synthetic");
         var provider = new GeminiEmbeddingProvider(transport, new EmbeddingOptions
         {
-            Model = "synthetic", ModelVersion = "v1", Dimensions = 3
+            Model = "synthetic-1.0", ModelVersion = "v1", Dimensions = 3
         });
         var result = await new EmbeddingGenerator(provider).EmbedAsync(["text"], purpose, default);
 
         Assert.True(result.Succeeded);
         Assert.Equal(3, Assert.Single(result.Vectors).Values.Count);
         Assert.Contains(task, handler.Body, StringComparison.Ordinal);
-        Assert.Contains("batchEmbedContents", handler.Path, StringComparison.Ordinal);
+        Assert.Equal("/v1beta/models/synthetic-1.0:batchEmbedContents", handler.Path);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData(".gemini")]
+    [InlineData("gemini.")]
+    [InlineData("gemini..3")]
+    [InlineData("models/gemini-3.5-flash-lite")]
+    [InlineData("../other")]
+    [InlineData("gemini\\other")]
+    [InlineData("https://example.test/gemini")]
+    [InlineData("gemini%2Fother")]
+    [InlineData("gemini?query")]
+    [InlineData("gemini#fragment")]
+    [InlineData("gemini:other")]
+    [InlineData("gemini model")]
+    public async Task InvalidModelIdsFailBeforeAnyHttpRequest(string modelId)
+    {
+        var handler = new StubHandler("{}");
+        using var transport = new GeminiTransport(new HttpClient(handler), "synthetic");
+
+        var exception = await Assert.ThrowsAsync<AiProviderException>(() =>
+            transport.PostAsync(modelId, "generateContent", new { }, 20, default));
+
+        Assert.Equal(AiProviderFailureKind.Misconfigured, exception.Kind);
+        Assert.Empty(handler.Path);
     }
 
     [Fact]
@@ -77,7 +108,10 @@ public sealed class GeminiProviderTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Path = request.RequestUri!.AbsolutePath;
+            var uri = request.RequestUri!;
+            Assert.Equal("https", uri.Scheme);
+            Assert.Equal("generativelanguage.googleapis.com", uri.Host);
+            Path = uri.AbsolutePath;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             Assert.Equal("synthetic", Assert.Single(request.Headers.GetValues("x-goog-api-key")));
             return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
