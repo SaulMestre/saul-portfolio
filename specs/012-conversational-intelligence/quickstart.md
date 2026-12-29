@@ -12,3 +12,10 @@
 3. Follow existing development instructions and workflows; run backend restore/build/test and coverage, frontend locked dependencies, format/lint/typecheck/test/build and Playwright where configured, and the Spec Kit verifier. Use existing repo commands rather than adding packages or secrets. No provider/remote setup required for deterministic tests.
 4. Validate stories: synthetic project -> follow-up -> explicit switch -> more than six turns -> reference older topic -> reset; inspect source groups; desktop inline and panel + narrow keyboard flow; invalid view text fallback; MCP read-only search/fetch, unchanged catalog and no-App fallback; fake 429/503/config/timeout, cancellation and duplicate retry; old/new JSON and optional stream parity.
 5. Record baseline/candidate benchmark, coverage metrics, actual test commands and failures in PR. For real host/provider/ingress smoke, obtain separate owner approval; use synthetic public material only. Never log or commit actual visitor messages, API keys, DB URLs, raw provider payloads or private prompts. No merge or deploy automatically.
+
+## MCP verification status
+
+- Protocol-level tests cover the four read-only tools, invalid arguments, withdrawal, missing or failing knowledge and operation without a language model.
+- `search_knowledge` and `fetch_knowledge` return the same facts as text and structured content. They have no application view, so a host without MCP Apps loses nothing.
+- **Not verified**: calls to the new tools from a real ChatGPT or Claude client. This needs separate owner permission (T052). Compatibility must not be claimed until host, version and date are recorded here.
+- When semantic search is configured, each `search_knowledge` call uses one embedding request from the same provider quota as the website. If embeddings fail, both channels fall back to lexical search.

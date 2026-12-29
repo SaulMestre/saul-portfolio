@@ -70,14 +70,14 @@ description: "Test-first implementation tasks for conversational intelligence an
 **Independent test**: Read-only tools return published evidence with Gemini generation disabled; shared React view and host-free fallback.
 
 ### Tests first
-- [ ] T029 [P] [US3] Extend `backend/tests/Portfolio.Tests/PortfolioMcpTests.cs` and `PortfolioMcpRequestPolicyTests.cs` (same directory) for search/fetch, text/structured parity, invalid IDs, withdrawal, published-only and generation-independent operation (FR-007, FR-008, FR-011).
-- [ ] T030 [P] [US3] Extend `frontend/src/mcp/portfolio-app.test.tsx` and `project-explorer.test.tsx` (same directory) for shared presentation, existing tool data, injected detail loader and no-App fallback (FR-006, FR-008, FR-013).
+- [X] T029 [P] [US3] Extend `backend/tests/Portfolio.Tests/PortfolioMcpTests.cs` and `PortfolioMcpRequestPolicyTests.cs` (same directory) for search/fetch, text/structured parity, invalid IDs, withdrawal, published-only and generation-independent operation (FR-007, FR-008, FR-011).
+- [X] T030 [P] [US3] Extend `frontend/src/mcp/portfolio-app.test.tsx` and `project-explorer.test.tsx` (same directory) for shared presentation, existing tool data, injected detail loader and no-App fallback (FR-006, FR-008, FR-013).
 
 ### Implementation
-- [ ] T031 [US3] Add bounded shared read-only fetch/search use case in `backend/src/Portfolio.Application/Knowledge/PublishedKnowledgeQueries.cs`, with shared query/retriever from T007, explicit locale/subject, current publication and no generation/session dependency (FR-007, FR-008).
-- [ ] T032 [US3] Register typed tools in `backend/src/Portfolio.Api/Mcp/PortfolioMcpTools.cs`, enforce existing policy in `PortfolioMcpRequestPolicy.cs` (same directory), preserve `PortfolioMcpResources.cs` CSP and catalog contracts; text fallback useful without Apps (FR-007, FR-008, FR-011).
+- [X] T031 [US3] Add bounded shared read-only fetch/search use case in `backend/src/Portfolio.Application/Knowledge/PublishedKnowledgeQueries.cs`, with shared query/retriever from T007, explicit locale/subject, current publication and no generation/session dependency (FR-007, FR-008).
+- [X] T032 [US3] Register typed tools in `backend/src/Portfolio.Api/Mcp/PortfolioMcpTools.cs`, enforce existing policy in `PortfolioMcpRequestPolicy.cs` (same directory), preserve `PortfolioMcpResources.cs` CSP and catalog contracts; text fallback useful without Apps (FR-007, FR-008, FR-011).
 - [X] T033 [US3] Adapt `frontend/src/mcp/project-explorer.tsx` and `portfolio-app.tsx` (same directory) to shared project presentation components from T026; host owns session/layout, no web generation or global sidebar promises (FR-008, FR-013).
-- [ ] T034 [US3] Run US3 tests; document actual host verification requirement and any unsupported capability in `specs/012-conversational-intelligence/quickstart.md` (SC-003, SC-005).
+- [X] T034 [US3] Run US3 tests; document actual host verification requirement and any unsupported capability in `specs/012-conversational-intelligence/quickstart.md` (SC-003, SC-005).
 
 ## Phase 6: User Story 4 - Transparent and resilient interaction (P2)
 

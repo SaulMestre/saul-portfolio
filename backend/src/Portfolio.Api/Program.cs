@@ -3,6 +3,8 @@ using Portfolio.Api.Conversations;
 using Portfolio.Api.Mcp;
 using Portfolio.Api.Projects;
 using Portfolio.Api.Security;
+using Portfolio.Application.Conversations;
+using Portfolio.Application.Knowledge;
 using Portfolio.Application.Projects;
 using Portfolio.Infrastructure.Projects;
 
@@ -20,6 +22,11 @@ builder.Services.AddAdminKnowledgeServices(adminAvailability, adminOptions.Audit
 builder.Services.AddConversation(builder.Configuration);
 builder.Services.AddSingleton<IProjectCatalog>(ApprovedProjectCatalog.Create());
 builder.Services.AddSingleton<ProjectQueries>();
+builder.Services.AddSingleton(provider => new PublishedKnowledgeAccess(
+    provider.GetRequiredService<ProjectQueries>(),
+    provider.GetService<IEvidenceRetriever>(),
+    provider.GetService<PublishedKnowledgeQueries>(),
+    provider.GetRequiredService<IConversationFailureDiagnostics>()));
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)
     .WithRequestFilters(filters => filters.AddCallToolFilter(next => (context, cancellationToken) =>

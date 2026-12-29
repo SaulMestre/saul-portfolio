@@ -18,7 +18,8 @@ public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
         using var http = factory.CreateClient();
         await using var client = await ConnectAsync(http);
         var tools = await client.ListToolsAsync(new ListToolsRequestParams());
-        Assert.Equal(2, tools.Tools.Count);
+        Assert.Equal(["fetch_knowledge", "get_project_details", "list_projects", "search_knowledge"],
+            tools.Tools.Select(tool => tool.Name).Order());
         Assert.All(tools.Tools, tool =>
         {
             Assert.True(tool.Annotations?.ReadOnlyHint is true);
@@ -113,14 +114,14 @@ public sealed class PortfolioMcpTests(WebApplicationFactory<Program> factory)
             Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
     }
 
-    private static async Task<McpClient> ConnectAsync(HttpClient http) =>
+    internal static async Task<McpClient> ConnectAsync(HttpClient http) =>
         await McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = new Uri(http.BaseAddress!, "/mcp"),
             TransportMode = HttpTransportMode.StreamableHttp
         }, http));
 
-    private static void AssertEquivalent(JsonElement expected, CallToolResult result)
+    internal static void AssertEquivalent(JsonElement expected, CallToolResult result)
     {
         Assert.False(result.IsError is true);
         var structured = Assert.IsType<JsonElement>(result.StructuredContent);

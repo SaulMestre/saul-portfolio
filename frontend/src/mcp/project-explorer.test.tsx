@@ -37,6 +37,19 @@ describe("ProjectExplorer", () => {
     expect(await screen.findByText("Approved detail")).toBeTruthy();
   });
 
+  it("renders the shared detail view in Spanish without exposing an outbound link", async () => {
+    const linked = { ...detail, href: "https://example.com/sample" };
+    render(
+      <ProjectExplorer
+        list={{ locale: "es", projects: [{ ...summary, href: linked.href }] }}
+        loadDetails={vi.fn().mockResolvedValue(linked)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Explorar: Sample" }));
+    expect(await screen.findByRole("heading", { name: "Tecnologías" })).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("localizes the empty state", () => {
     render(<ProjectExplorer list={{ locale: "es", projects: [] }} loadDetails={vi.fn()} />);
     expect(screen.getByText("No hay proyectos publicados.")).toBeTruthy();
