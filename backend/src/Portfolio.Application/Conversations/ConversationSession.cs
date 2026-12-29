@@ -11,7 +11,13 @@ public sealed record ConversationTurn(
     ConversationRole Role,
     string Text,
     AssistantOutcome? Outcome,
-    IReadOnlyList<Guid> SourceIds);
+    IReadOnlyList<Guid> SourceIds,
+    IReadOnlyList<KnowledgeSubject>? Subjects = null);
+
+/// <param name="Subjects">
+/// Null leaves the conversation focus unchanged; empty clears it because a new subject could not be resolved.
+/// </param>
+public sealed record TurnTopics(IReadOnlyList<KnowledgeSubject>? Subjects, IReadOnlyList<QuestionFacet> Facets);
 
 /// <summary>Ephemeral server-owned conversation state. All members are thread-safe.</summary>
 public sealed class ConversationSession(Guid conversationId, DateTimeOffset createdAt)
@@ -22,6 +28,7 @@ public sealed class ConversationSession(Guid conversationId, DateTimeOffset crea
     private int _nextTurnNumber = 1;
     private Guid? _lastRequestId;
     private ConversationResponse? _lastResponse;
+    private ConversationOutline _outline = ConversationOutline.Empty;
 
     public Guid ConversationId { get; } = conversationId;
 
@@ -58,6 +65,17 @@ public sealed class ConversationSession(Guid conversationId, DateTimeOffset crea
             lock (_lock)
             {
                 return _turns.ToArray();
+            }
+        }
+    }
+
+    public ConversationOutline Outline
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _outline;
             }
         }
     }
@@ -107,16 +125,19 @@ public sealed class ConversationSession(Guid conversationId, DateTimeOffset crea
         ConversationResponse response,
         string visitorText,
         string? assistantText,
-        bool recordTurns)
+        TurnTopics? recordedTopics)
     {
         lock (_lock)
         {
-            if (recordTurns)
+            if (recordedTopics is not null)
             {
                 _turns.Add(new ConversationTurn(_nextTurnNumber++, ConversationRole.Visitor, visitorText, null, []));
                 _turns.Add(new ConversationTurn(
                     _nextTurnNumber++, ConversationRole.Assistant, assistantText ?? string.Empty,
-                    response.Outcome, response.Sources.Select(source => source.Id).ToArray()));
+                    response.Outcome, response.Sources.Select(source => source.Id).ToArray(),
+                    recordedTopics.Subjects));
+                _outline = _outline.Record(recordedTopics.Subjects ?? [], recordedTopics.Facets,
+                    response.Outcome == AssistantOutcome.Supported);
                 while (_turns.Count > ConversationLimits.MaximumPriorTurns)
                 {
                     _turns.RemoveAt(0);

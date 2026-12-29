@@ -3,7 +3,8 @@ using Portfolio.Domain.Knowledge;
 
 namespace Portfolio.Application.Knowledge;
 
-public sealed record PublishedKnowledgeItem(Guid Id, string Title, string Locale, string Text);
+public sealed record PublishedKnowledgeItem(
+    Guid Id, Guid DocumentId, Guid RevisionId, string Title, string Locale, string Text);
 
 public static class PublishedKnowledgeLimits
 {
@@ -38,11 +39,7 @@ public sealed class PublishedKnowledgeQueries(IPublishedKnowledgeReader reader)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var item = MapPublishedItem(passage);
-            if (!string.Equals(item.Locale, locale, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("Published knowledge reader returned a mismatched locale.");
-            }
-
+            EnsureLocale(item, locale);
             if (!seenIds.Add(item.Id))
             {
                 throw new InvalidDataException("Published knowledge reader returned a duplicate passage.");
@@ -108,16 +105,38 @@ public sealed class PublishedKnowledgeQueries(IPublishedKnowledgeReader reader)
         return builder.ToString();
     }
 
+    /// <summary>Applies the same provenance and locale checks to items returned by any published reader.</summary>
+    public static void EnsureValid(PublishedKnowledgeItem item, string locale)
+    {
+        EnsureValid(item);
+        EnsureLocale(item, locale);
+    }
+
     private static PublishedKnowledgeItem MapPublishedItem(PublishedPassage passage)
     {
-        if (passage.Id == Guid.Empty || string.IsNullOrWhiteSpace(passage.Title) || passage.Title.Length > 200 ||
-            passage.Locale is not ("es" or "en") || string.IsNullOrWhiteSpace(passage.Text) ||
-            passage.Text.Length > KnowledgeChunk.MaximumPassageLength)
+        var item = new PublishedKnowledgeItem(passage.Id, passage.DocumentId, passage.RevisionId,
+            passage.Title, passage.Locale, passage.Text);
+        EnsureValid(item);
+        return item;
+    }
+
+    private static void EnsureValid(PublishedKnowledgeItem item)
+    {
+        if (item.Id == Guid.Empty || item.DocumentId == Guid.Empty || item.RevisionId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(item.Title) || item.Title.Length > 200 ||
+            item.Locale is not ("es" or "en") || string.IsNullOrWhiteSpace(item.Text) ||
+            item.Text.Length > KnowledgeChunk.MaximumPassageLength)
         {
             throw new InvalidDataException("Published knowledge reader returned an invalid passage.");
         }
+    }
 
-        return new PublishedKnowledgeItem(passage.Id, passage.Title, passage.Locale, passage.Text);
+    private static void EnsureLocale(PublishedKnowledgeItem item, string locale)
+    {
+        if (!string.Equals(item.Locale, locale, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Published knowledge reader returned a mismatched locale.");
+        }
     }
 
     private static void ValidateLocale(string locale)

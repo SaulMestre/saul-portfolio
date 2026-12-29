@@ -13,6 +13,8 @@ public sealed class GeminiLanguageModelProvider(GeminiTransport transport, Langu
             locale = request.Locale,
             history = request.Turns,
             question = request.Question,
+            focus = request.Focus,
+            discussed = request.Discussed,
             evidence = request.Evidence
         });
         var schema = new

@@ -167,6 +167,8 @@ public sealed class KnowledgePersistenceTests
         var query = (await generator.EmbedAsync([published.Content], EmbeddingPurpose.Query, token)).Vectors[0];
         var result = Assert.Single(await reader.SearchAsync(query, "en", 5, token));
         Assert.Equal(published.Content, result.Text);
+        Assert.Equal(published.DocumentId, result.DocumentId);
+        Assert.Equal(published.Id, result.RevisionId);
         Assert.Empty(await reader.SearchAsync(query, "es", 5, token));
         var incompatible = query with { Model = new EmbeddingModelDescriptor(model.ModelId, "v2", 3) };
         Assert.Empty(await reader.SearchAsync(incompatible, "en", 5, token));
@@ -209,6 +211,8 @@ public sealed class KnowledgePersistenceTests
 
         var englishResults = await queries.SearchAsync("account authentication", "en", token);
         Assert.Equal(strongChunk.Id, englishResults[0].Id);
+        Assert.Equal(stronglyRelevant.DocumentId, englishResults[0].DocumentId);
+        Assert.Equal(stronglyRelevant.Id, englishResults[0].RevisionId);
         Assert.Contains(weakChunk.Id, englishResults.Select(item => item.Id));
         Assert.DoesNotContain(draftChunk.Id, englishResults.Select(item => item.Id));
         Assert.DoesNotContain(spanishChunk.Id, englishResults.Select(item => item.Id));

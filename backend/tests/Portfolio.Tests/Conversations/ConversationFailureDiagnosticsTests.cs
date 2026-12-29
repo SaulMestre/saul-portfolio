@@ -94,7 +94,7 @@ public sealed class ConversationFailureDiagnosticsTests
         var retriever = new HybridEvidenceRetriever(new PublishedKnowledgeQueries(new LexicalReader(true)),
             new SemanticReader(), new EmbeddingGenerator(new FailedEmbeddingProvider()), diagnostics);
 
-        var result = await retriever.RetrieveAsync("question", "en", 5, default);
+        var result = await retriever.RetrieveAsync(new ContextualQuery("question", "en"), 5, default);
 
         Assert.Single(result);
         Assert.Equal((ConversationFailureStage.Embedding, AiProviderFailureKind.Misconfigured),

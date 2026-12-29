@@ -27,7 +27,8 @@ public sealed class PostgresSemanticKnowledgeReader(NpgsqlDataSource dataSource)
                 SELECT chunk_id, embedding FROM knowledge.published_embeddings
                 WHERE generation_id = {generation} AND dimensions = {query.Model.Dimensions}
             )
-            SELECT p.id AS "Id", p.title AS "Title", p.locale AS "Locale", p.passage AS "Text"
+            SELECT p.id AS "Id", p.document_id AS "DocumentId", p.revision_id AS "RevisionId",
+                   p.title AS "Title", p.locale AS "Locale", p.passage AS "Text"
             FROM compatible e JOIN knowledge.published_chunks p ON p.id = e.chunk_id
             WHERE p.locale = {locale}
             ORDER BY e.embedding OPERATOR(public.<=>) CAST({vector} AS public.vector), p.id

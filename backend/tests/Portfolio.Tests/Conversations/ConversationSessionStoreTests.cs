@@ -1,5 +1,6 @@
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
+using Portfolio.Application.Knowledge;
 using Portfolio.Tests.Ai;
 using Xunit;
 
@@ -156,6 +157,132 @@ public sealed class ConversationSessionStoreTests
 
         Assert.Equal(AssistantOutcome.Supported, retry.Outcome);
         Assert.Equal(2, harness.Provider.LastRequest!.Turns.Count);
+    }
+
+    [Fact]
+    public async Task OlderSubjectBeyondTheTurnWindowResolvesThroughTheOutlineAndIsRetrievedAgain()
+    {
+        var harness = new ConversationHarness();
+        var id = await DiscussAsync(harness, null, "Alpha");
+        for (var index = 0; index < 4; index++)
+        {
+            await DiscussAsync(harness, id, "Beta");
+        }
+
+        Assert.DoesNotContain(harness.Provider.LastRequest!.Turns,
+            turn => turn.Text.Contains("Alpha", StringComparison.Ordinal));
+        Use(harness, "Alpha", "Beta");
+        var retrievals = harness.Retriever.Calls;
+        var generations = harness.Provider.Calls;
+
+        await harness.AskAsync("What technologies did the earlier project use?", id);
+
+        Assert.Equal("Alpha", Assert.Single(harness.Retriever.LastQuery!.Subjects).Title);
+        Assert.Equal(retrievals + 1, harness.Retriever.Calls);
+        Assert.Equal(generations + 1, harness.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task ResetAndExpiryDiscardTheFocusAndOutline()
+    {
+        var harness = new ConversationHarness();
+        var reset = await DiscussAsync(harness, null, "Alpha");
+        await harness.Service.ResetAsync(reset!.Value, default);
+        Assert.Equal(ConversationClarification.Subject, (await harness.AskAsync("What does it use?")).Clarification);
+
+        var expired = await DiscussAsync(harness, null, "Alpha");
+        harness.Clock.Advance(harness.Options.SessionIdleTimeout);
+        Assert.Equal(AssistantOutcome.ExpiredSession, (await harness.AskAsync("What does it use?", expired)).Outcome);
+        Assert.Equal(ConversationClarification.Subject, (await harness.AskAsync("What does it use?")).Clarification);
+    }
+
+    [Fact]
+    public async Task CancelledAndFailedRequestsLeaveTheFocusUnchanged()
+    {
+        Func<LanguageModelRequest, CancellationToken, Task<LanguageModelResult>>? failure = null;
+        var harness = new ConversationHarness(new DeterministicLanguageModelProvider
+        {
+            Behavior = (request, token) => failure?.Invoke(request, token) ?? Task.FromResult(LanguageModelResult.Success(
+                AssistantAnswerKind.Supported, "ok", [request.Evidence[0].Id], AiUsage.None))
+        });
+        var id = await DiscussAsync(harness, null, "Alpha");
+        Use(harness, "Beta");
+        failure = (_, _) => throw new AiProviderException(AiProviderFailureKind.Unavailable);
+        await harness.AskAsync("Tell me about Beta", id);
+        failure = (_, _) => throw new OperationCanceledException();
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = harness.AskAsync("Tell me about Beta", id, cancellationToken: cancellation.Token);
+        Assert.False((await cancelled).Outcome.IsAnswerOutcome());
+        failure = null;
+        Use(harness, "Alpha", "Beta");
+
+        await harness.AskAsync("What does it use?", id);
+
+        Assert.Equal("Alpha", Assert.Single(harness.Retriever.LastQuery!.Subjects).Title);
+    }
+
+    [Fact]
+    public async Task UnresolvedNewSubjectDoesNotRevertToTheStaleOne()
+    {
+        var harness = new ConversationHarness();
+        var id = await DiscussAsync(harness, null, "Alpha");
+        harness.Retriever.Items.Clear();
+        await harness.AskAsync("Tell me about Omicron", id);
+
+        var response = await harness.AskAsync("What technologies does it use?", id);
+
+        Assert.Equal(ConversationClarification.Subject, response.Clarification);
+    }
+
+    [Fact]
+    public async Task ExplorationQuestionReceivesOnlyTopicsConfirmedByCurrentEvidence()
+    {
+        var harness = new ConversationHarness();
+        var id = await DiscussAsync(harness, null, "Alpha");
+        await DiscussAsync(harness, id, "Beta");
+        Use(harness, "Beta", "Gamma");
+
+        await harness.AskAsync("What haven't we covered yet?", id);
+
+        var discussed = Assert.Single(harness.Provider.LastRequest!.Discussed);
+        Assert.Equal("Beta", discussed.Title);
+        Assert.Equal(["overview"], discussed.Covered);
+    }
+
+    [Fact]
+    public void OutlineEvictsLeastRecentTopicsAndStaysWithinItsBounds()
+    {
+        var subjects = Enumerable.Range(0, 10)
+            .Select(index => new KnowledgeSubject(Guid.NewGuid(), $"Topic {index}")).ToArray();
+        var outline = subjects.Aggregate(ConversationOutline.Empty,
+            (current, subject) => current.Record([subject], [QuestionFacet.Overview], supported: true));
+        outline = outline.Record([subjects[2]], Enum.GetValues<QuestionFacet>(), supported: false);
+
+        Assert.Equal(ConversationOutline.MaximumTopics, outline.Topics.Count);
+        Assert.Equal(subjects[2], outline.Topics[0].Subject);
+        Assert.DoesNotContain(outline.Topics, topic => topic.Subject == subjects[0] || topic.Subject == subjects[1]);
+        Assert.Equal(ConversationOutline.MaximumFacets, outline.Topics[0].Facets.Count);
+
+        var oversized = Enumerable.Range(0, 8).Aggregate(ConversationOutline.Empty, (current, index) => current.Record(
+            [new KnowledgeSubject(Guid.NewGuid(), new string('ñ', 199) + index)], [QuestionFacet.Overview], supported: true));
+        Assert.NotEmpty(oversized.Topics);
+        Assert.True(oversized.SerializedSize <= ConversationOutline.MaximumBytes);
+        Assert.EndsWith("7", oversized.Topics[0].Subject.Title, StringComparison.Ordinal);
+    }
+
+    private static readonly Dictionary<string, PublishedKnowledgeItem> Subjects =
+        new[] { "Alpha", "Beta", "Gamma" }.ToDictionary(title => title, title => ScriptedEvidenceRetriever.Item(title));
+
+    private static void Use(ConversationHarness harness, params string[] titles)
+    {
+        harness.Retriever.Items.Clear();
+        harness.Retriever.Items.AddRange(titles.Select(title => Subjects[title]));
+    }
+
+    private static async Task<Guid?> DiscussAsync(ConversationHarness harness, Guid? conversation, string title)
+    {
+        Use(harness, title);
+        return (await harness.AskAsync($"Tell me about {title}", conversation)).ConversationId;
     }
 
     internal static async Task WaitUntilAsync(Func<bool> condition)

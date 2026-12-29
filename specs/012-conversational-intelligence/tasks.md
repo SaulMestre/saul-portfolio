@@ -12,20 +12,20 @@ description: "Test-first implementation tasks for conversational intelligence an
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm owner approval of spec/plan/tasks/evaluation targets, inspect Feature 006 pending knowledge scope and Feature 010 contracts; record approval in `specs/012-conversational-intelligence/plan.md`.
-- [ ] T002 Capture existing deterministic baseline and regression commands using `backend/tests/Portfolio.Tests/Conversations/HybridEvidenceRetrieverTests.cs`, `ConversationAnswerTests.cs` (same directory), and `specs/012-conversational-intelligence/evaluation.md`; no real provider. (FR-012, SC-001, SC-002)
-- [ ] T003 Verify existing public reader projection and read-only access support passage/document/revision provenance in `backend/src/Portfolio.Infrastructure/Knowledge/PostgresPublishedKnowledgeReader.cs` and `PostgresSemanticKnowledgeReader.cs` (same directory); stop for owner approval if schema/permissions would change. (FR-002, FR-003, FR-011)
+- [X] T001 Confirm owner approval of spec/plan/tasks/evaluation targets, inspect Feature 006 pending knowledge scope and Feature 010 contracts; record approval in `specs/012-conversational-intelligence/plan.md`.
+- [X] T002 Capture existing deterministic baseline and regression commands using `backend/tests/Portfolio.Tests/Conversations/HybridEvidenceRetrieverTests.cs`, `ConversationAnswerTests.cs` (same directory), and `specs/012-conversational-intelligence/evaluation.md`; no real provider. (FR-012, SC-001, SC-002)
+- [X] T003 Verify existing public reader projection and read-only access support passage/document/revision provenance in `backend/src/Portfolio.Infrastructure/Knowledge/PostgresPublishedKnowledgeReader.cs` and `PostgresSemanticKnowledgeReader.cs` (same directory); stop for owner approval if schema/permissions would change. (FR-002, FR-003, FR-011)
 
 ## Phase 2: Foundational (blocking)
 
 ### Tests first
-- [ ] T004 [P] Add provenance/withdrawal/locale/ranking regression tests in `backend/tests/Portfolio.Tests/Conversations/HybridEvidenceRetrieverTests.cs` and `backend/tests/Portfolio.Tests/PublishedKnowledgeQueriesTests.cs` plus `backend/tests/Portfolio.Tests/KnowledgePersistenceTests.cs` (FR-002, FR-003, FR-007).
-- [ ] T005 [P] Extend `frontend/src/features/projects/project-contract.test.ts` with malformed, unsafe link and bounded project data scenarios (FR-004, FR-006, FR-008).
+- [X] T004 [P] Add provenance/withdrawal/locale/ranking regression tests in `backend/tests/Portfolio.Tests/Conversations/HybridEvidenceRetrieverTests.cs` and `backend/tests/Portfolio.Tests/PublishedKnowledgeQueriesTests.cs` plus `backend/tests/Portfolio.Tests/KnowledgePersistenceTests.cs` (FR-002, FR-003, FR-007).
+- [X] T005 [P] Extend `frontend/src/features/projects/project-contract.test.ts` with malformed, unsafe link and bounded project data scenarios (FR-004, FR-006, FR-008).
 
 ### Implementation
-- [ ] T006 Carry validated canonical document/revision identifiers through `backend/src/Portfolio.Application/Knowledge/IPublishedKnowledgeReader.cs`, `PublishedKnowledgeQueries.cs` (same directory) and both existing knowledge reader implementations from T003; preserve publication and bounds (FR-002, FR-003, FR-007).
-- [ ] T007 Introduce neutral bounded query/focus contract in `backend/src/Portfolio.Application/Conversations/ConversationContracts.cs` and adapt `HybridEvidenceRetriever.cs` (same directory) to accept explicit context without coupling to web session; preserve lexical-only fallback and ranking (FR-001, FR-002, FR-007).
-- [ ] T008 Reconcile canonical shared project payload and validation limits in `frontend/src/features/projects/project-contract.ts` and `backend/src/Portfolio.Application/Projects/ProjectQueries.cs`; preserve existing catalog wire shapes, no alternate authority (FR-004, FR-008).
+- [X] T006 Carry validated canonical document/revision identifiers through `backend/src/Portfolio.Application/Knowledge/IPublishedKnowledgeReader.cs`, `PublishedKnowledgeQueries.cs` (same directory) and both existing knowledge reader implementations from T003; preserve publication and bounds (FR-002, FR-003, FR-007).
+- [X] T007 Introduce neutral bounded query/focus contract in `backend/src/Portfolio.Application/Conversations/ConversationContracts.cs` and adapt `HybridEvidenceRetriever.cs` (same directory) to accept explicit context without coupling to web session; preserve lexical-only fallback and ranking (FR-001, FR-002, FR-007).
+- [X] T008 Reconcile canonical shared project payload and validation limits in `frontend/src/features/projects/project-contract.ts` and `backend/src/Portfolio.Application/Projects/ProjectQueries.cs`; preserve existing catalog wire shapes, no alternate authority (FR-004, FR-008).
 - [ ] T009 Run T004–T005 and existing regression suites; document no DB/schema change in `specs/012-conversational-intelligence/plan.md`.
 
 **Checkpoint**: Shared contracts and provenance validated before stories.
@@ -35,15 +35,15 @@ description: "Test-first implementation tasks for conversational intelligence an
 **Independent test**: Project question, follow-up, explicit switch, ambiguity and reset; current citations and synthetic evaluation.
 
 ### Tests first
-- [ ] T010 [P] [US1] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationAnswerTests.cs` with bilingual contextual answers, topic switch, ambiguity, greeting, unsupported/withdrawn facts, forged source and same-title distinct-document cases (FR-001–003).
-- [ ] T011 [P] [US1] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationSessionStoreTests.cs` with focus/rolling outline beyond six turns, bounded eviction, reset/expiry, cancellation, stale-topic and no-extra-generation cases (FR-001, FR-011).
-- [ ] T012 [P] [US1] Add `backend/tests/Portfolio.Tests/Conversations/ConversationEvaluationTests.cs` and synthetic cases/scoring (new file) per evaluation protocol; assert baseline/candidate targets, no live model, record denominator and cases (FR-012, SC-001–002).
+- [X] T010 [P] [US1] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationAnswerTests.cs` with bilingual contextual answers, topic switch, ambiguity, greeting, unsupported/withdrawn facts, forged source and same-title distinct-document cases (FR-001–003).
+- [X] T011 [P] [US1] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationSessionStoreTests.cs` with focus/rolling outline beyond six turns, bounded eviction, reset/expiry, cancellation, stale-topic and no-extra-generation cases (FR-001, FR-011).
+- [X] T012 [P] [US1] Add `backend/tests/Portfolio.Tests/Conversations/ConversationEvaluationTests.cs` and synthetic cases/scoring (new file) per evaluation protocol; assert baseline/candidate targets, no live model, record denominator and cases (FR-012, SC-001–002).
 
 ### Implementation
-- [ ] T013 [US1] Implement bounded context resolution in new `backend/src/Portfolio.Application/Conversations/ConversationFocusResolver.cs`; explicit subject takes precedence, ambiguous references clarify, resolve unique older topic via bounded structured outline, no generated text as evidence (FR-001, FR-002).
-- [ ] T014 [US1] Integrate focus and current evidence retrieval in `backend/src/Portfolio.Application/Conversations/ConversationService.cs` and `ConversationSession.cs` (same directory), maintain deterministic rolling outline (max eight topics/five facets/2 KiB, no additional model call), clear on reset/expiry; preserve grounding and existing bounds (FR-001, FR-002, FR-011).
-- [ ] T015 [US1] Implement current canonical source grouping in new `backend/src/Portfolio.Application/Conversations/ConversationSourceGrouping.cs` and integrate in ConversationService/Contracts, keep legacy citation wire fields unchanged (FR-003).
-- [ ] T016 [US1] Run US1 tests and compare baseline/candidate in `specs/012-conversational-intelligence/evaluation.md`; stop for review if target/regression gate fails (SC-001–002).
+- [X] T013 [US1] Implement bounded context resolution in new `backend/src/Portfolio.Application/Conversations/ConversationFocusResolver.cs`; explicit subject takes precedence, ambiguous references clarify, resolve unique older topic via bounded structured outline, no generated text as evidence (FR-001, FR-002).
+- [X] T014 [US1] Integrate focus and current evidence retrieval in `backend/src/Portfolio.Application/Conversations/ConversationService.cs` and `ConversationSession.cs` (same directory), maintain deterministic rolling outline (max eight topics/five facets/2 KiB, no additional model call), clear on reset/expiry; preserve grounding and existing bounds (FR-001, FR-002, FR-011).
+- [X] T015 [US1] Implement current canonical source grouping in new `backend/src/Portfolio.Application/Conversations/ConversationSourceGrouping.cs` and integrate in ConversationService/Contracts, keep legacy citation wire fields unchanged (FR-003).
+- [X] T016 [US1] Run US1 tests and compare baseline/candidate in `specs/012-conversational-intelligence/evaluation.md`; stop for review if target/regression gate fails (SC-001–002).
 
 ## Phase 4: User Story 2 - Understand projects visually (P1)
 

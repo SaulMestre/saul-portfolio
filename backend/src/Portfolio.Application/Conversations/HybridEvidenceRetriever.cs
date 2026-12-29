@@ -6,12 +6,12 @@ namespace Portfolio.Application.Conversations;
 public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, ISemanticPublishedKnowledgeReader semantic,
     EmbeddingGenerator generator, IConversationFailureDiagnostics? diagnostics = null) : IEvidenceRetriever
 {
-    public async Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(string query, string locale, int limit,
+    public async Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(ContextualQuery query, int limit,
         CancellationToken cancellationToken)
     {
         var exact = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.LexicalSearch,
-            () => lexical.SearchAsync(query, locale, cancellationToken, limit));
-        var embedding = await generator.EmbedAsync([query], EmbeddingPurpose.Query, cancellationToken);
+            () => lexical.SearchAsync(query.SearchText, query.Locale, cancellationToken, limit));
+        var embedding = await generator.EmbedAsync([query.SearchText], EmbeddingPurpose.Query, cancellationToken);
         if (!embedding.Succeeded)
         {
             diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!.Kind);
@@ -19,7 +19,16 @@ public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, I
         }
 
         var similar = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.SemanticSearch,
-            () => semantic.SearchAsync(embedding.Vectors[0], locale, limit, cancellationToken));
+            async () =>
+            {
+                var items = await semantic.SearchAsync(embedding.Vectors[0], query.Locale, limit, cancellationToken);
+                foreach (var item in items)
+                {
+                    PublishedKnowledgeQueries.EnsureValid(item, query.Locale);
+                }
+
+                return items;
+            });
         return Fuse(exact, similar, limit);
     }
 

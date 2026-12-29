@@ -11,12 +11,21 @@ public sealed record LanguageModelTurn(bool IsVisitor, string Text);
 
 public sealed record LanguageModelEvidence(Guid Id, string Title, string Text);
 
+/// <summary>A discussed subject confirmed by current evidence. It helps navigation and is never evidence.</summary>
+public sealed record LanguageModelTopic(string Title, IReadOnlyList<string> Covered, IReadOnlyList<string> Unresolved);
+
 public sealed record LanguageModelRequest(
     string Instructions,
     string Locale,
     IReadOnlyList<LanguageModelTurn> Turns,
     string Question,
-    IReadOnlyList<LanguageModelEvidence> Evidence);
+    IReadOnlyList<LanguageModelEvidence> Evidence)
+{
+    /// <summary>Titles of the subjects the question refers to, taken from the supplied evidence.</summary>
+    public IReadOnlyList<string> Focus { get; init; } = [];
+
+    public IReadOnlyList<LanguageModelTopic> Discussed { get; init; } = [];
+}
 
 public sealed class LanguageModelResult
 {
