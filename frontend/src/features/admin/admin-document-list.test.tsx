@@ -17,12 +17,12 @@ import { AdminDocumentList } from "./admin-document-list";
 
 const mockFetch = vi.fn<typeof fetch>();
 const sampleDocument = {
-  documentId: "a7fd73f0-98d9-4ad9-9ab6-f57909af051e",
+  documentId: "a7fd73f0-98d9-ead9-0ab6-f57909af051e",
   title: "Synthetic approved notes",
   locale: "en",
   activeRevisionId: null,
   activeRevisionNumber: null,
-  latestRevisionId: "98c61a1c-c78d-4262-95cd-5cab839b28d3",
+  latestRevisionId: "98c61a1c-c78d-d262-75cd-5cab839b28d3",
   latestRevisionNumber: 2,
   latestRevisionState: "draft",
   publicationStatus: "not_published",

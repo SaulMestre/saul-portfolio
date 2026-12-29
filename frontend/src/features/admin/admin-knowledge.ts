@@ -1,14 +1,17 @@
 import { z } from "zod";
 
+// .NET Guid values may not carry RFC UUID version or variant bits.
+const guidSchema = z.guid();
+
 export const adminKnowledgeImportSchema = z.object({
-  documentId: z.string().uuid(),
-  revisionId: z.string().uuid(),
+  documentId: guidSchema,
+  revisionId: guidSchema,
   code: z.literal("imported"),
 });
 
 export const adminKnowledgeRevisionSchema = z.object({
-  documentId: z.string().uuid(),
-  revisionId: z.string().uuid(),
+  documentId: guidSchema,
+  revisionId: guidSchema,
   revisionNumber: z.number().int().positive(),
   title: z.string().min(1).max(200),
   locale: z.enum(["es", "en"]),
@@ -26,18 +29,18 @@ export const adminProblemSchema = z.object({
 });
 
 export const adminKnowledgeLifecycleSchema = z.object({
-  documentId: z.string().uuid(),
-  revisionId: z.string().uuid().nullable().optional(),
+  documentId: guidSchema,
+  revisionId: guidSchema.nullable().optional(),
   code: z.string(),
 });
 
 export const adminKnowledgeDocumentSummarySchema = z.object({
-  documentId: z.string().uuid(),
+  documentId: guidSchema,
   title: z.string().min(1).max(200),
   locale: z.enum(["es", "en"]),
-  activeRevisionId: z.string().uuid().nullable(),
+  activeRevisionId: guidSchema.nullable(),
   activeRevisionNumber: z.number().int().positive().nullable(),
-  latestRevisionId: z.string().uuid(),
+  latestRevisionId: guidSchema,
   latestRevisionNumber: z.number().int().positive(),
   latestRevisionState: z.enum(["draft", "approved", "indexed", "published"]),
   publicationStatus: z.enum(["not_published", "published", "retracted"]),

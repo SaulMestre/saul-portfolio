@@ -122,7 +122,7 @@ for (const copy of locales) {
       buffer: Buffer.from("# Synthetic import"),
     });
     await page.getByRole("button", { name: copy.importButton }).click();
-    await expect(page).toHaveURL(/79e02e40-733c-49a7-af6f-6f67d2b7114f/);
+    await expect(page).toHaveURL(/79e02e40-733c-e9a7-0f6f-6f67d2b7114f/);
     await expect(page.getByRole("heading", { name: copy.importedTitle })).toBeVisible();
     expect(await scanAccessibility(page)).toEqual([]);
     await expectNoHorizontalOverflow(page);
