@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { unstable_doesProxyMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { config, proxy } from "./proxy";
@@ -11,31 +10,17 @@ describe("Request proxy", () => {
     expect(response.headers.get("location")).toBe("https://example.test/es");
   });
 
-  it("marks localized admin routes private and uncacheable", () => {
-    const response = proxy(new NextRequest("https://example.test/es/admin/login"));
+  it.each(["/es/admin", "/en/admin/login", "/es/admin/mfa"])(
+    "marks %s private and uncacheable",
+    (path) => {
+      const response = proxy(new NextRequest(`https://example.test${path}`));
 
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-  });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    },
+  );
 
-  it("matches the root and localized admin routes", () => {
-    const paths = ["/", "/es/admin", "/en/admin/login", "/es/admin/mfa"];
-
-    for (const url of paths) {
-      expect(unstable_doesProxyMatch({ config, url })).toBe(true);
-    }
-  });
-
-  it("does not intercept API or OAuth routes", () => {
-    const paths = [
-      "/api/admin/auth/github?locale=es",
-      "/api/admin/session",
-      "/signin-github",
-      "/es",
-    ];
-
-    for (const url of paths) {
-      expect(unstable_doesProxyMatch({ config, url })).toBe(false);
-    }
+  it("restricts the proxy to the root and supported admin locales", () => {
+    expect(config.matcher).toEqual(["/", "/es/admin/:path*", "/en/admin/:path*"]);
   });
 });

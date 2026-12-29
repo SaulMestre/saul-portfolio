@@ -176,6 +176,24 @@ for (const copy of locales) {
   });
 }
 
+test("hosted admin routes reach the same-origin proxy", async ({ request }) => {
+  // Hosted credentials are intentionally absent in the loopback test server.
+  const paths = [
+    "/api/admin/auth/github?locale=es",
+    "/api/admin/auth/github?locale=en",
+    "/api/admin/auth/session",
+    "/api/admin/knowledge/documents?limit=20",
+    "/signin-github",
+  ];
+
+  for (const path of paths) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(503);
+    expect(response.headers()["location"], path).toBeUndefined();
+    expect(await response.json()).toMatchObject({ code: "admin_unavailable" });
+  }
+});
+
 async function signInAsSyntheticOwner(
   context: import("@playwright/test").BrowserContext,
   testId: string,
