@@ -11,4 +11,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.redirect(new URL("/es", request.url));
 }
 
-export const config = { matcher: ["/", "/:locale/admin/:path*"] };
+export const config = { matcher: ["/", "/es/admin/:path*", "/en/admin/:path*"] };
