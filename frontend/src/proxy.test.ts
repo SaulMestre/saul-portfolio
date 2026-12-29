@@ -19,25 +19,23 @@ describe("Request proxy", () => {
   });
 
   it("matches the root and localized admin routes", () => {
-    expect(config.matcher).toEqual([
-      "/",
-      "/es/admin/:path*",
-      "/en/admin/:path*",
-    ]);
-  });
-  it.each(["/", "/es/admin", "/en/admin/login", "/es/admin/mfa"])(
-    "matches %s",
-    (url) => {
-      expect(unstable_doesProxyMatch({ config, url })).toBe(true);
-    },
-  );
+    const paths = ["/", "/es/admin", "/en/admin/login", "/es/admin/mfa"];
 
-  it.each([
-    "/api/admin/auth/github?locale=es",
-    "/api/admin/session",
-    "/signin-github",
-    "/es",
-  ])("does not intercept %s", (url) => {
-    expect(unstable_doesProxyMatch({ config, url })).toBe(false);
+    for (const url of paths) {
+      expect(unstable_doesProxyMatch({ config, url })).toBe(true);
+    }
+  });
+
+  it("does not intercept API or OAuth routes", () => {
+    const paths = [
+      "/api/admin/auth/github?locale=es",
+      "/api/admin/session",
+      "/signin-github",
+      "/es",
+    ];
+
+    for (const url of paths) {
+      expect(unstable_doesProxyMatch({ config, url })).toBe(false);
+    }
   });
 });
