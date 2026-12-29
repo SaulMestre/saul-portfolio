@@ -13,5 +13,6 @@ public sealed class LexicalEvidenceRetriever(PublishedKnowledgeQueries queries) 
 {
     public Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(
         string query, string locale, int limit, CancellationToken cancellationToken) =>
-        queries.SearchAsync(query, locale, cancellationToken, limit);
+        EvidenceRetrievalException.RunAsync(ConversationFailureStage.LexicalSearch,
+            () => queries.SearchAsync(query, locale, cancellationToken, limit));
 }

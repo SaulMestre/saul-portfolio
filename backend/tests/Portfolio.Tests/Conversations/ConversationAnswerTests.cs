@@ -12,14 +12,16 @@ internal sealed class ConversationHarness
     public ConversationHarness(
         DeterministicLanguageModelProvider? provider = null,
         ConversationRuntimeOptions? options = null,
-        int? sessionCapacity = null)
+        int? sessionCapacity = null,
+        IEvidenceRetriever? retriever = null,
+        IConversationFailureDiagnostics? diagnostics = null)
     {
         Options = options ?? new ConversationRuntimeOptions();
         Provider = provider ?? new DeterministicLanguageModelProvider();
         Clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero));
         Store = new InMemoryConversationSessionStore(Clock, Options, sessionCapacity);
         Admission = new ConversationAdmission(Options.MaximumConcurrentConversations);
-        Service = new ConversationService(Provider, Retriever, Store, Admission, Options, Clock);
+        Service = new ConversationService(Provider, retriever ?? Retriever, Store, Admission, Options, Clock, diagnostics);
     }
 
     public ConversationRuntimeOptions Options { get; }

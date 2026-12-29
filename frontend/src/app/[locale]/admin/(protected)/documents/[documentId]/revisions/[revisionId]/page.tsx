@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminRevisionReview } from "../../../../../../../../features/admin/admin-revision-review";
-import { isLocale } from "../../../../../../../../localization/messages";
+import { isLocale, messages } from "../../../../../../../../localization/messages";
 
 export default async function RevisionPage({
   params,
@@ -10,7 +11,14 @@ export default async function RevisionPage({
   const { locale, documentId, revisionId } = await params;
   if (!isLocale(locale) || !isUuid(documentId) || !isUuid(revisionId)) notFound();
 
-  return <AdminRevisionReview documentId={documentId} revisionId={revisionId} />;
+  return (
+    <div className="space-y-6">
+      <Link className="ui-action" data-variant="outline" href={`/${locale}/admin`}>
+        <span aria-hidden="true">←</span> {messages[locale].adminBackToDocuments}
+      </Link>
+      <AdminRevisionReview documentId={documentId} revisionId={revisionId} />
+    </div>
+  );
 }
 
 function isUuid(value: string): boolean {

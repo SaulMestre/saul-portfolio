@@ -24,6 +24,7 @@ describe("Localized routes", () => {
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBeTruthy();
     expect(metadata.robots).toEqual({ index: false, follow: false });
+    expect(metadata.icons).toEqual({ icon: "/portfolio-icon.svg" });
   });
 
   it.each(["es", "en"])("sets the document language to %s", async (locale) => {

@@ -10,8 +10,8 @@ const sessions = new Map();
 const initialDocumentId = "a7fd73f0-98d9-4ad9-9ab6-f57909af051e";
 const initialRevisionId = "98c61a1c-c78d-4262-95cd-5cab839b28d3";
 const stagedRevisionId = "d1f6cfc0-e4db-48ad-b46c-40ee0d1e6403";
-const importedDocumentId = "79e02e40-733c-49a7-af6f-6f67d2b7114f";
-const importedRevisionId = "b1ea3cd1-3ae9-425d-9a0a-4aeb9d5a430f";
+const importedDocumentId = "79e02e40-733c-e9a7-0f6f-6f67d2b7114f";
+const importedRevisionId = "b1ea3cd1-3ae9-d25d-7a0a-4aeb9d5a430f";
 
 const server = createServer(async (request, response) => {
   setHeaders(response);

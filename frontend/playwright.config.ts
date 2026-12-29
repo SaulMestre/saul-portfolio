@@ -15,7 +15,12 @@ export default defineConfig({
       command: "npm run start -- --hostname 127.0.0.1",
       url: "http://127.0.0.1:3000/es",
       reuseExistingServer: false,
-      env: { PORTFOLIO_API_URL: "http://127.0.0.1:5080" },
+      env: {
+        PORTFOLIO_API_URL: "http://127.0.0.1:5080",
+        PORTFOLIO_ADMIN_BACKEND_URL: "",
+        PORTFOLIO_ADMIN_ORIGIN: "",
+        PORTFOLIO_ADMIN_PROXY_SECRET: "",
+      },
     },
   ],
 });

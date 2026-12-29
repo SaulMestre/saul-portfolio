@@ -22,6 +22,7 @@ export async function generateMetadata({ params }: Pick<LayoutProps, "params">):
     title: messages[locale].heading,
     description: messages[locale].description,
     robots: { index: false, follow: false },
+    icons: { icon: "/portfolio-icon.svg" },
   };
 }
 

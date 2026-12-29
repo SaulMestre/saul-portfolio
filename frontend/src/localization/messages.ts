@@ -99,6 +99,7 @@ type Messages = {
   adminRetry: string;
   adminContentHeading: string;
   adminDocumentsHeading: string;
+  adminBackToDocuments: string;
   adminDocumentsLoading: string;
   adminDocumentsEmpty: string;
   adminDocumentsEmptyPage: string;
@@ -282,6 +283,7 @@ export const messages = {
     adminRetry: "Reintentar",
     adminContentHeading: "Gestión documental",
     adminDocumentsHeading: "Documentos",
+    adminBackToDocuments: "Volver a todos los documentos",
     adminDocumentsLoading: "Cargando documentos…",
     adminDocumentsEmpty: "Todavía no hay documentos.",
     adminDocumentsEmptyPage: "No hay documentos en esta página.",
@@ -335,7 +337,7 @@ export const messages = {
     adminRevisionNotFound: "No se encontró esta revisión.",
     adminReviewUnavailable: "El servicio documental no está disponible.",
     adminReviewFailed: "No se pudo cargar la revisión.",
-    adminLifecycleActions: "Acciones del ciclo de vida",
+    adminLifecycleActions: "Publicación y revisiones",
     adminPublishRevision: "Publicar revisión",
     adminPublishingRevision: "Publicando revisión…",
     adminReindexRevision: "Preparar nueva revisión",
@@ -467,6 +469,7 @@ export const messages = {
     adminRetry: "Try again",
     adminContentHeading: "Document management",
     adminDocumentsHeading: "Documents",
+    adminBackToDocuments: "Back to all documents",
     adminDocumentsLoading: "Loading documents…",
     adminDocumentsEmpty: "There are no documents yet.",
     adminDocumentsEmptyPage: "There are no documents on this page.",

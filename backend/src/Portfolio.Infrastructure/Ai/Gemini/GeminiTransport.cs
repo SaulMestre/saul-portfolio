@@ -11,7 +11,8 @@ public sealed class GeminiTransport(HttpClient client, string credential) : IDis
         int timeoutSeconds, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(credential) || string.IsNullOrWhiteSpace(model) ||
-            !model.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
+            model.StartsWith('.') || model.EndsWith('.') || model.Contains("..", StringComparison.Ordinal) ||
+            !model.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'))
         {
             throw new AiProviderException(AiProviderFailureKind.Misconfigured);
         }

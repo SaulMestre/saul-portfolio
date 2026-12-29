@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminDocumentForm } from "../../../../../../features/admin/admin-document-form";
-import { isLocale } from "../../../../../../localization/messages";
+import { isLocale, messages } from "../../../../../../localization/messages";
 
 type NewDocumentPageProps = {
   params: Promise<{ locale: string }>;
@@ -14,7 +15,14 @@ export default async function NewDocumentPage({ params, searchParams }: NewDocum
   const documentId = query.documentId;
   if (Array.isArray(documentId) || (documentId && !isUuid(documentId))) notFound();
 
-  return <AdminDocumentForm documentId={documentId} />;
+  return (
+    <div className="space-y-6">
+      <Link className="ui-action" data-variant="outline" href={`/${locale}/admin`}>
+        <span aria-hidden="true">←</span> {messages[locale].adminBackToDocuments}
+      </Link>
+      <AdminDocumentForm documentId={documentId} />
+    </div>
+  );
 }
 
 function isUuid(value: string): boolean {

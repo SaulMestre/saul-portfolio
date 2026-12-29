@@ -26,6 +26,9 @@ describe("RevisionPage", () => {
     });
     render(page);
     expect(screen.getByText(`${documentId}:${revisionId}`)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Volver a todos los documentos" }).getAttribute("href"),
+    ).toBe("/es/admin");
   });
 
   it("rejects malformed identifiers and unsupported locales", async () => {

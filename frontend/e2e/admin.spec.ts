@@ -88,7 +88,15 @@ for (const copy of locales) {
     await confirmWithKeyboard(page, copy.publish, copy.confirmPublish, copy.confirmPublishButton);
     await expect(page.getByText(copy.published)).toBeVisible();
 
-    await expectPrivatePage(page, await page.reload());
+    await expect(page.getByRole("button", { name: copy.publish })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: copy.reindex })).toBeEnabled();
+    await page
+      .getByRole("link", {
+        name: copy.locale === "es" ? "Volver a todos los documentos" : "Back to all documents",
+      })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/${copy.locale}/admin$`));
+    await page.getByRole("link", { name: copy.title }).click();
     await page.getByRole("button", { name: copy.reindex }).click();
     await expect(page.getByText(copy.staged)).toBeVisible();
     await page.getByRole("link", { name: copy.reviewStaged }).click();
@@ -122,7 +130,7 @@ for (const copy of locales) {
       buffer: Buffer.from("# Synthetic import"),
     });
     await page.getByRole("button", { name: copy.importButton }).click();
-    await expect(page).toHaveURL(/79e02e40-733c-49a7-af6f-6f67d2b7114f/);
+    await expect(page).toHaveURL(/79e02e40-733c-e9a7-0f6f-6f67d2b7114f/);
     await expect(page.getByRole("heading", { name: copy.importedTitle })).toBeVisible();
     expect(await scanAccessibility(page)).toEqual([]);
     await expectNoHorizontalOverflow(page);
@@ -175,6 +183,24 @@ for (const copy of locales) {
     await expectPrivatePage(page, response);
   });
 }
+
+test("hosted admin routes reach the same-origin proxy", async ({ request }) => {
+  // Hosted credentials are intentionally absent in the loopback test server.
+  const paths = [
+    "/api/admin/auth/github?locale=es",
+    "/api/admin/auth/github?locale=en",
+    "/api/admin/auth/session",
+    "/api/admin/knowledge/documents?limit=20",
+    "/signin-github",
+  ];
+
+  for (const path of paths) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(503);
+    expect(response.headers()["location"], path).toBeUndefined();
+    expect(await response.json()).toMatchObject({ code: "admin_unavailable" });
+  }
+});
 
 async function signInAsSyntheticOwner(
   context: import("@playwright/test").BrowserContext,
