@@ -102,10 +102,10 @@ description: "Test-first implementation tasks for conversational intelligence an
 
 ## Phase 7: Polish & cross-cutting validation
 
-- [ ] T048 [P] Write ADR documenting shared capability ownership, versioning and safe progress in `docs/adr/012-conversational-intelligence.md` (proposed new directory if no ADR convention exists), update `docs/architecture.md` and relevant API docs to match actual implementation (FR-008, FR-009, FR-013).
+- [X] T048 [P] Write ADR documenting shared capability ownership, versioning and safe progress in `docs/adr/012-conversational-intelligence.md` (proposed new directory if no ADR convention exists), update `docs/architecture.md` and relevant API docs to match actual implementation (FR-008, FR-009, FR-013).
 - [ ] T049 Run complete backend tests/build/coverage and frontend locked formatter, lint, typecheck, unit coverage, build and configured responsive/localized Playwright flows; record exact commands and results in implementation PR and `specs/012-conversational-intelligence/quickstart.md` (SC-003–005).
-- [ ] T050 Rerun bilingual benchmark and safe publication/abstention evaluation; report baseline/candidate, thresholds, numerator/denominator and limitations in `specs/012-conversational-intelligence/evaluation.md` (FR-012, SC-001–002).
-- [ ] T051 Review security, accessibility, localization, no secrets/real conversations, coverage, backward compatibility, rate/evidence limits and rollback; record in implementation PR and `specs/012-conversational-intelligence/analysis.md` (FR-011, FR-013, SC-003–005).
+- [X] T050 Rerun bilingual benchmark and safe publication/abstention evaluation; report baseline/candidate, thresholds, numerator/denominator and limitations in `specs/012-conversational-intelligence/evaluation.md` (FR-012, SC-001–002).
+- [X] T051 Review security, accessibility, localization, no secrets/real conversations, coverage, backward compatibility, rate/evidence limits and rollback; record in implementation PR and `specs/012-conversational-intelligence/analysis.md` (FR-011, FR-013, SC-003–005).
 - [ ] T052 With separate owner permission only, smoke-test actual compatible MCP host and optional ingress/real model using synthetic prompts; record host/version and limits, omit unsupported streaming capability if unverified; update `specs/012-conversational-intelligence/quickstart.md`. Otherwise explicitly report not run (FR-008, FR-009, FR-013).
 - [ ] T053 Present coherent implementation PR with actual green required checks and owner-review gates; no automatic merge/deploy. Update feature task statuses only where verified in `specs/012-conversational-intelligence/tasks.md`.
 

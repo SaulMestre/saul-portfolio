@@ -8,13 +8,18 @@ export type ProjectDetailState =
   | { status: "loading" | "error"; id: string }
   | { status: "ready"; project: ProjectDetail };
 
-/** Loads one published project at a time through the host's own capability and validates the result. */
+/**
+ * Loads one published project at a time through the host's own capability and validates the result.
+ * `openings` changes on every explicit request so that a host can move focus to the result.
+ */
 export function useProjectDetail(load: LoadProjectDetail, locale: ProjectList["locale"]) {
   const [state, setState] = useState<ProjectDetailState>({ status: "closed" });
+  const [openings, setOpenings] = useState(0);
   const latestRequest = useRef(0);
 
   async function open(id: string) {
     const request = ++latestRequest.current;
+    setOpenings((count) => count + 1);
     setState({ status: "loading", id });
     let next: ProjectDetailState = { status: "error", id };
     try {
@@ -28,6 +33,7 @@ export function useProjectDetail(load: LoadProjectDetail, locale: ProjectList["l
 
   function show(project: ProjectDetail) {
     latestRequest.current++;
+    setOpenings((count) => count + 1);
     setState({ status: "ready", project });
   }
 
@@ -36,5 +42,5 @@ export function useProjectDetail(load: LoadProjectDetail, locale: ProjectList["l
     setState({ status: "closed" });
   }
 
-  return { state, open, show, close };
+  return { state, openings, open, show, close };
 }

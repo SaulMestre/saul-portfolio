@@ -58,6 +58,7 @@ function describe(
   { failureCategory }: ConversationFailureDetails,
 ): VisibleFailure {
   if (failure === "busy" && failureCategory === "rateLimited") return "provider_limited";
+  if (failure === "unavailable" && failureCategory === "timeout") return "timeout";
   const isPermanent = failureCategory === "configuration" || failureCategory === "invalidRequest";
   return failure === "unavailable" && isPermanent ? "configuration" : failure;
 }

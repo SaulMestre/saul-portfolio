@@ -341,6 +341,34 @@ describe("Conversation version 2", () => {
     await waitFor(() => expect(screen.queryByText("Synthetic detail")).toBeNull());
   });
 
+  it("keeps focus in the panel after a retry and when another project is opened", async () => {
+    let available = false;
+    const second = { ...project, id: "beta", title: "Beta" };
+    stubAnswer(
+      {
+        presentations: [{ ...list, data: { locale: "en", projects: [project, second] } }],
+      },
+      () => (available ? json(detail) : new Response(null, { status: 503 })),
+    );
+    render(<Conversation locale="en" version={2} />);
+    ask("Which projects?");
+    fireEvent.click(await screen.findByRole("button", { name: "Explore: Alpha" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    available = true;
+    retry.focus();
+    fireEvent.click(retry);
+    const panel = screen.getByRole("region", { name: "Project details" });
+    expect(document.activeElement).toBe(panel);
+    expect(await within(panel).findByText("Synthetic detail")).toBeTruthy();
+
+    const other = screen.getByRole("button", { name: "Explore: Beta" });
+    other.focus();
+    fireEvent.click(other);
+    expect(document.activeElement).toBe(panel);
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(document.activeElement).toBe(other);
+  });
+
   it("expands an included detail without another request and lists technologies in Spanish", async () => {
     const technologies = {
       version: 1,

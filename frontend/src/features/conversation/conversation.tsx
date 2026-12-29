@@ -198,6 +198,7 @@ export function Conversation({ locale, version = 1, streaming = false }: Convers
         <ConversationDetailPanel
           locale={locale}
           state={detail.state}
+          openings={detail.openings}
           onRetry={(id) => void detail.open(id)}
           onClose={closePanel}
         />

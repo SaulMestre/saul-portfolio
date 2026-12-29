@@ -38,3 +38,9 @@ Reproduce with `dotnet test backend/Portfolio.slnx --filter "FullyQualifiedName~
 - The generator is extractive. Results do not measure real model fluency or adherence.
 - Both misses are a first question that names a project whose relevant passage does not repeat its name. Neither lexical nor semantic search indexes document titles. The baseline has the same gap; closing it changes ranking or the index and needs separate approval.
 - Source grouping and provider fault cases are covered by focused unit tests rather than scored cohorts. Presentation cases belong to User Story 2.
+
+## Final rerun (2026-12-29)
+
+Rerun with all four user stories implemented and the review fixes applied: hit@5 26/28, context accuracy 22/22, answer support 44/46 and negatives 10/10. The figures match the User Story 1 run, and the same two known misses remain. The limitations above still apply.
+
+Presentation, source grouping and fault behavior is asserted in `ConversationPresentationTests`, `ConversationAnswerTests`, `ConversationAdmissionTests`, `GeminiProviderTests` and `ConversationEndpointTests`, not scored in the benchmark. No real model was called.

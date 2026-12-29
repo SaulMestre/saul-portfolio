@@ -32,16 +32,18 @@ public sealed class ConversationQuestion
         with by about and or but so if then than as into what which who when where why how there here me us we i let lets
         please tell show give explain describe say see look more also too very much many any some no not yes ok okay thanks
         now again back going return s t m re ve ll d use uses used using build builds built make makes made create created
+        choose chose chosen pick picked solve solves solved write wrote written start started finish finished
         develop developed work works worked help helps app application system product detail details info information one ones
         thing things main compare covered discussed explored talked seen yet else anything haven earlier previous first other
-        project it its itself they them their theirs this that these those both
+        professional personal technical project it its itself they them their theirs this that these those both
         el la los las un una unos unas es son era eran fue fueron ser del de en al por para con sin sobre y o u pero si
         entonces que cual cuales quien cuando donde porque como hay me nos mi se lo le les ha han hemos muestra muestrame dime
         cuentame hablame explica explicame describe describeme compara mas tambien muy mucho muchos algun alguna algunos algunas
         gracias vale ahora otra vez volviendo vuelve volver usa usan usar usado utiliza utilizan utilizar tiene tienen hace hacen
+        elegir elegiste eligio elegido elige escribir escribiste escrito empezar empezaste terminar terminaste
         hacer hecho hizo creado desarrollado construido funciona resuelve sirve aplicacion sistema producto trabajo ayuda detalle
         detalles informacion principal visto hablado tratado explorado ver algo falta faltan queda quedan
-        proyecto su sus ese esa esos esas este esta estos estas aquel aquella dicho dicha ambos ambas mismo anterior previo
+        profesional tecnico tecnica proyecto su sus ese esa esos esas este esta estos estas aquel aquella dicho dicha ambos ambas mismo anterior previo
         primer primero otro antes
         """);
 
@@ -96,11 +98,17 @@ public sealed class ConversationQuestion
     ];
 
     // "It" is a placeholder rather than a reference to a subject in these phrases.
-    private static readonly string[] ExpletivePhrases = [" it possible ", " it true ", " it ok ", " it okay "];
+    private static readonly string[] ExpletivePhrases = [" it possible ", " it true ", " it ok ", " it okay ", " it like to "];
 
     private static readonly HashSet<string> SingularPronouns = Set("it its itself");
-    private static readonly HashSet<string> PluralPronouns = Set("they them their theirs both ambos ambas");
-    private static readonly HashSet<string> ImpliedReferences = Set("su sus usa utiliza tiene hace funciona resuelve");
+    private static readonly HashSet<string> PluralPronouns = Set("they them their theirs");
+    private static readonly HashSet<string> ImpliedReferences = Set("usa utiliza hace funciona resuelve");
+
+    // In Spanish these refer to the owner as naturally as to a project ("¿Cuál es su formación?").
+    private static readonly HashSet<string> SharedImpliedReferences = Set("su sus tiene");
+
+    // Naming the whole portfolio gives a later pronoun its own antecedent.
+    private static readonly HashSet<string> CatalogWords = Set("projects proyectos portfolio portafolio");
 
     private readonly Word[] _words;
     private readonly HashSet<string> _terms;
@@ -113,8 +121,8 @@ public sealed class ConversationQuestion
         var named = FacetWords.Where(entry => entry.Words.Overlaps(_terms)).Select(entry => entry.Facet).ToArray();
         HasUnrecognizedTopic = words.Any(word => IsTopic(word.Folded));
         Facets = named.Length > 0 ? named : [HasUnrecognizedTopic ? QuestionFacet.Other : QuestionFacet.Overview];
-        var isBroad = BroadWords.Overlaps(_terms) || named is [QuestionFacet.Experience];
-        Reference = FindReference(text, isBroad, named.Length > 0);
+        IsBroad = BroadWords.Overlaps(_terms) || named is [QuestionFacet.Experience];
+        Reference = FindReference(text, IsBroad, named.Length > 0);
         IsGreeting = Reference == SubjectReference.None && named.Length == 0 && GreetingOpeners.Overlaps(_terms) &&
             words.All(word => GreetingWords.Contains(word.Folded) || FunctionWords.Contains(word.Folded));
         IsExploration = Reference == SubjectReference.None && !HasUnrecognizedTopic && ContainsAny(text, ExplorationPhrases);
@@ -123,6 +131,9 @@ public sealed class ConversationQuestion
     public IReadOnlyList<QuestionFacet> Facets { get; }
 
     public SubjectReference Reference { get; }
+
+    /// <summary>The question addresses the owner or the whole portfolio, so an unclear pronoun needs no clarification.</summary>
+    public bool IsBroad { get; }
 
     public bool IsGreeting { get; }
 
@@ -144,13 +155,21 @@ public sealed class ConversationQuestion
 
     public static ConversationQuestion Read(string message) => new(Split(message));
 
-    /// <summary>Matches the leading distinctive title word, or at least two distinctive words of a longer title.</summary>
+    /// <summary>
+    /// Matches every distinctive title word or at least two of them. The leading word alone is enough only when the
+    /// question has no other target, because titles can start with a common word such as "Cloud".
+    /// </summary>
     public bool Names(KnowledgeSubject subject)
     {
         var distinctive = DistinctiveWords(subject.Title);
-        return distinctive.Length == 0
-            ? Split(subject.Title) is { Length: > 0 } words && words.All(word => _terms.Contains(word.Folded))
-            : _terms.Contains(distinctive[0]) || distinctive.Count(_terms.Contains) >= 2;
+        if (distinctive.Length == 0)
+        {
+            return Split(subject.Title) is { Length: > 0 } words && words.All(word => _terms.Contains(word.Folded));
+        }
+
+        var matches = distinctive.Count(_terms.Contains);
+        return matches == distinctive.Length || matches >= 2 || (_terms.Contains(distinctive[0]) && !IsBroad &&
+            Reference is SubjectReference.None or SubjectReference.Elliptical);
     }
 
     /// <summary>Documents about one subject share its distinctive words, for example "Alpha" and "Alpha architecture".</summary>
@@ -206,23 +225,38 @@ public sealed class ConversationQuestion
             return SubjectReference.Implied;
         }
 
+        if (!HasUnrecognizedTopic && SharedImpliedReferences.Overlaps(_terms))
+        {
+            return SubjectReference.Implied;
+        }
+
         return !HasUnrecognizedTopic && (asksFacet || ContainsAny(text, ContinuationPhrases))
             ? SubjectReference.Elliptical
             : SubjectReference.None;
     }
 
-    // A proper name before the pronoun is its antecedent, as in "How does Beta store its records?".
+    // The pronoun refers to an earlier turn only when the question itself offers no antecedent before it: a proper
+    // name ("How does Beta store its records?"), the portfolio, or anything the owner is asked about.
     private bool FindUnnamedPronoun(HashSet<string> pronouns)
     {
         var position = Array.FindIndex(_words, word => pronouns.Contains(word.Folded));
-        return position >= 0 && !_words.Take(position).Skip(1).Any(IsProperName);
+        if (position < 0 || CatalogWords.Overlaps(_terms))
+        {
+            return false;
+        }
+
+        var preceding = _words.Take(position).ToArray();
+        return !preceding.Skip(1).Any(IsProperName) &&
+            !(IsBroad && preceding.Any(word => IsTopic(word.Folded) || IsFacet(word.Folded)));
     }
+
+    private static bool IsFacet(string word) => FacetWords.Any(entry => entry.Words.Contains(word));
 
     private static bool IsProperName(Word word) => word.IsCapitalized && IsTopic(word.Folded);
 
     private static bool IsTopic(string word) =>
         word.Length > 1 && !FunctionWords.Contains(word) && !BroadWords.Contains(word) && !GreetingWords.Contains(word) &&
-        !FacetWords.Any(entry => entry.Words.Contains(word));
+        !IsFacet(word);
 
     private static string[] DistinctiveWords(string title) =>
         [.. Split(title).Select(word => word.Folded).Where(IsTopic).Distinct()];

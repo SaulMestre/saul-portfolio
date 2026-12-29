@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using Portfolio.Api.Mcp;
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
 using Portfolio.Application.Knowledge;
@@ -114,6 +115,7 @@ public sealed class PortfolioMcpKnowledgeTests(WebApplicationFactory<Program> fa
         Assert.Equal(PublishedKnowledgeLimits.DefaultResultLimit, passages.GetArrayLength());
         Assert.Equal("Professional portfolio", passages[0].GetProperty("title").GetString());
         Assert.Equal("Professional portfolio What does it use?", retriever.LastQuery!.SearchText);
+        Assert.True(retriever.LastQuery.EmbeddingBudget < PortfolioMcpRequestPolicy.ExecutionBudget);
     }
 
     private WebApplicationFactory<Program> WithKnowledge(

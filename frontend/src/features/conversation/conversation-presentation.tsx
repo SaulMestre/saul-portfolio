@@ -65,6 +65,7 @@ export function ConversationPresentations({
 type ConversationDetailPanelProps = {
   locale: Locale;
   state: Exclude<ProjectDetailState, { status: "closed" }>;
+  openings: number;
   onRetry: (id: string) => void;
   onClose: () => void;
 };
@@ -73,14 +74,15 @@ type ConversationDetailPanelProps = {
 export function ConversationDetailPanel({
   locale,
   state,
+  openings,
   onRetry,
   onClose,
 }: ConversationDetailPanelProps) {
   const labels = projectMessages[locale];
   const panelRef = useRef<HTMLElement | null>(null);
 
-  // The panel opens only on an explicit request, so moving focus to it follows the visitor's action.
-  useEffect(() => panelRef.current?.focus(), []);
+  // Every opening and retry is an explicit request, so moving focus to the panel follows the visitor's action.
+  useEffect(() => panelRef.current?.focus(), [openings]);
 
   return (
     <section

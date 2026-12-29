@@ -71,6 +71,9 @@ public sealed record ContextualQuery
 
     public IReadOnlyList<KnowledgeSubject> Subjects { get; }
 
+    /// <summary>Optional wait for the embedding before continuing with lexical results only.</summary>
+    public TimeSpan? EmbeddingBudget { get; init; }
+
     /// <summary>The visitor text preceded by the subject titles that fit within the existing query bound.</summary>
     public string SearchText
     {

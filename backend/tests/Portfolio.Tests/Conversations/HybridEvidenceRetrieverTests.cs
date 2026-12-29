@@ -70,11 +70,39 @@ public sealed class HybridEvidenceRetrieverTests
         Assert.Throws<ArgumentException>(() => new ContextualQuery("query", "en", [alpha, alpha, alpha]));
     }
 
+    [Fact]
+    public async Task SlowEmbeddingFallsBackToLexicalResultsWithinTheRequestedBudget()
+    {
+        var corpus = new SyntheticCorpus();
+        var retriever = new HybridEvidenceRetriever(
+            new PublishedKnowledgeQueries(corpus), corpus, new EmbeddingGenerator(new StalledEmbeddingProvider()));
+        var query = new ContextualQuery("Alpha", "en") { EmbeddingBudget = TimeSpan.FromMilliseconds(30) };
+
+        Assert.NotEmpty(await retriever.RetrieveAsync(query, 5, default));
+
+        using var caller = new CancellationTokenSource(30);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            retriever.RetrieveAsync(new ContextualQuery("Alpha", "en"), 5, caller.Token));
+    }
+
     private static HybridEvidenceRetriever Retriever(SyntheticCorpus corpus) => new(
         new PublishedKnowledgeQueries(corpus), corpus, new EmbeddingGenerator(new TrigramEmbeddingProvider()));
 
     private static PublishedKnowledgeItem Item(string title, string text) =>
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), title, "en", text);
+
+    private sealed class StalledEmbeddingProvider : IEmbeddingProvider
+    {
+        public EmbeddingModelDescriptor Model { get; } = new("synthetic", "v1", 3);
+
+        public int MaximumBatchSize => 1;
+
+        public async Task<EmbeddingResult> EmbedAsync(EmbeddingRequest request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return EmbeddingResult.Failed(AiProviderFailureKind.Unavailable);
+        }
+    }
 
     private sealed class FixedSemanticReader(PublishedKnowledgeItem item) : ISemanticPublishedKnowledgeReader
     {

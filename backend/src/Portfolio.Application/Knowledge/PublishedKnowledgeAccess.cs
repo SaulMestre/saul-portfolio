@@ -28,6 +28,9 @@ public sealed class PublishedKnowledgeAccess(
     PublishedKnowledgeQueries? queries,
     IConversationFailureDiagnostics? diagnostics = null)
 {
+    // Leaves room for lexical results inside the short budget that external hosts receive.
+    private static readonly TimeSpan EmbeddingBudget = TimeSpan.FromSeconds(3);
+
     /// <summary>Returns null when a project identifier is not published in the catalog.</summary>
     public async Task<KnowledgeSearchResult?> SearchAsync(
         string query, string locale, IReadOnlyList<string> projectIds, CancellationToken cancellationToken)
@@ -49,7 +52,8 @@ public sealed class PublishedKnowledgeAccess(
             : PublishedKnowledgeLimits.MaximumResultLimit;
         try
         {
-            var items = await retriever.RetrieveAsync(new ContextualQuery(query, locale, focus), limit, cancellationToken);
+            var items = await retriever.RetrieveAsync(
+                new ContextualQuery(query, locale, focus) { EmbeddingBudget = EmbeddingBudget }, limit, cancellationToken);
             var passages = items
                 .OrderByDescending(item => focus.Any(subject => ConversationQuestion.IsSameSubject(
                     subject, ConversationFocusResolver.SubjectOf(item))))

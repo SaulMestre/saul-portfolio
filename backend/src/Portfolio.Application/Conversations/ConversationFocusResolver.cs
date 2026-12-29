@@ -47,22 +47,23 @@ public static class ConversationFocusResolver
         // Null means no turn in the window established a focus; empty means the last explicit subject was unresolved.
         var recent = turns.Reverse().Select(turn => turn.Subjects).FirstOrDefault(subjects => subjects is not null);
         var candidates = Group(recent ?? known);
+        var unclear = question.IsBroad ? FocusKind.Standalone : FocusKind.Clarify;
         switch (question.Reference)
         {
             case SubjectReference.Earlier:
                 var older = Group(known.Where(subject =>
                     recent is null || !recent.Any(current => ConversationQuestion.IsSameSubject(current, subject))));
-                return Unique(older.Count > 0 ? older : candidates);
+                return Unique(older.Count > 0 ? older : candidates, unclear);
             case SubjectReference.Singular:
-                return Unique(candidates);
+                return Unique(candidates, unclear);
             case SubjectReference.Plural:
                 return candidates.Count is > 0 and <= ContextualQuery.MaximumSubjects
                     ? Focused(candidates)
-                    : ConversationFocus.Of(FocusKind.Clarify);
+                    : ConversationFocus.Of(unclear);
             case SubjectReference.Implied:
                 return candidates.Count == 0 && recent is null
                     ? ConversationFocus.Of(FocusKind.Standalone)
-                    : Unique(candidates);
+                    : Unique(candidates, unclear);
             case SubjectReference.Elliptical when candidates.Count == 1:
                 return Focused(candidates);
             default:
@@ -126,8 +127,9 @@ public static class ConversationFocusResolver
 
     public static KnowledgeSubject SubjectOf(PublishedKnowledgeItem item) => new(item.DocumentId, item.Title);
 
-    private static ConversationFocus Unique(IReadOnlyList<IReadOnlyList<KnowledgeSubject>> candidates) =>
-        candidates.Count == 1 ? Focused(candidates) : ConversationFocus.Of(FocusKind.Clarify);
+    private static ConversationFocus Unique(
+        IReadOnlyList<IReadOnlyList<KnowledgeSubject>> candidates, FocusKind otherwise) =>
+        candidates.Count == 1 ? Focused(candidates) : ConversationFocus.Of(otherwise);
 
     private static ConversationFocus Focused(IReadOnlyList<IReadOnlyList<KnowledgeSubject>> groups) =>
         new(FocusKind.Focused, groups.SelectMany(group => group).ToArray());

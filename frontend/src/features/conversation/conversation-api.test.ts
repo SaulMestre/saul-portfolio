@@ -293,6 +293,7 @@ describe("version 2 failures", () => {
     ["conversation.unavailable", "configuration", "configuration"],
     ["conversation.unavailable", "invalidRequest", "configuration"],
     ["conversation.unavailable", "unavailable", "unavailable"],
+    ["conversation.unavailable", "timeout", "timeout"],
     ["conversation.timeout", "timeout", "timeout"],
   ])("shows %s in category %s as %s", async (code, failureCategory, failure) => {
     stubFetch(json({ code, failureCategory, retryAfterSeconds: 9 }, { status: 503 }));

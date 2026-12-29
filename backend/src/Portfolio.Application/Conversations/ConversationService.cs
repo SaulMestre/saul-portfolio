@@ -145,7 +145,7 @@ public sealed class ConversationService(
 
         var failure = result.Failure!;
         diagnostics?.Failure(ConversationFailureStage.LanguageModel, failure);
-        return Failure(request, session.ConversationId, MapFailure(failure.Kind),
+        return Failure(request, session.ConversationId, MapFailure(failure),
             new ConversationEvent("response", "unavailable")) with
         {
             FailureCategory = Categorize(failure.Kind),
@@ -263,9 +263,10 @@ public sealed class ConversationService(
             FailureCategory = outcome == AssistantOutcome.Unavailable ? ConversationFailureCategory.Unavailable : null
         };
 
-    private static AssistantOutcome MapFailure(AiProviderFailureKind kind) => kind switch
+    // A timeout reported by the provider keeps its original public outcome; only a local deadline is a timeout.
+    private static AssistantOutcome MapFailure(AiProviderFailure failure) => failure.Kind switch
     {
-        AiProviderFailureKind.Timeout => AssistantOutcome.Timeout,
+        AiProviderFailureKind.Timeout when failure.UpstreamStatus is null => AssistantOutcome.Timeout,
         AiProviderFailureKind.RateLimited => AssistantOutcome.Busy,
         _ => AssistantOutcome.Unavailable
     };

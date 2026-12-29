@@ -347,6 +347,82 @@ public sealed class ConversationAnswerTests
     }
 
     [Theory]
+    [InlineData("Professional portfolio", "What is your professional experience?")]
+    [InlineData("Portfolio profesional", "¿Cuál es tu experiencia profesional?")]
+    [InlineData("Alpha", "What is it like to work with you?")]
+    public async Task GenericWordsNeverSelectADiscussedSubject(string title, string question)
+    {
+        var harness = new ConversationHarness();
+        harness.Retriever.Items.AddRange(
+            [ScriptedEvidenceRetriever.Item(title), ScriptedEvidenceRetriever.Item("Beta")]);
+        var fresh = await harness.AskAsync(question);
+        Assert.Null(fresh.Clarification);
+
+        var id = (await harness.AskAsync($"Tell me about {title}")).ConversationId;
+        await harness.AskAsync("Which projects are there?", id);
+        var response = await harness.AskAsync(question, id);
+
+        Assert.Null(response.Clarification);
+        if (title != "Alpha")
+        {
+            Assert.Empty(harness.Retriever.LastQuery!.Subjects);
+        }
+    }
+
+    [Theory]
+    [InlineData("What is it like to work with Saul?")]
+    [InlineData("What are Saul's projects and what technologies do they use?")]
+    [InlineData("Does Saul work on both frontend and backend?")]
+    [InlineData("Does Saul know kubernetes and has he used it in production?")]
+    [InlineData("Which database does the portfolio use and why was it chosen?")]
+    [InlineData("Which technologies do you use and why did you choose them?")]
+    [InlineData("¿Cuál es su formación?")]
+    [InlineData("¿Tiene certificaciones?")]
+    [InlineData("What cloud experience do you have?")]
+    public async Task QuestionsAboutTheOwnerAreSearchedAsWritten(string question)
+    {
+        var harness = new ConversationHarness();
+        harness.Retriever.Items.Add(ScriptedEvidenceRetriever.Item("Cloud migration"));
+
+        Assert.Null((await harness.AskAsync(question)).Clarification);
+        Assert.Equal(question, harness.Retriever.LastQuery!.SearchText);
+
+        var id = (await harness.AskAsync("Tell me about the Cloud migration")).ConversationId;
+        await harness.AskAsync(question, id);
+        Assert.Equal(question, harness.Retriever.LastQuery.SearchText);
+    }
+
+    [Theory]
+    [InlineData("Did you build it alone?")]
+    [InlineData("Why did Saul choose it?")]
+    [InlineData("Did Saul build that project?")]
+    public async Task ReferencesStillWorkWhenTheOwnerIsAddressed(string question)
+    {
+        var harness = new ConversationHarness();
+        harness.Retriever.Items.Add(ScriptedEvidenceRetriever.Item("Alpha"));
+        var id = (await harness.AskAsync("Tell me about Alpha")).ConversationId;
+
+        await harness.AskAsync(question, id);
+
+        Assert.Equal("Alpha", Assert.Single(harness.Retriever.LastQuery!.Subjects).Title);
+    }
+
+    [Fact]
+    public async Task UpstreamTimeoutKeepsTheVersionOneOutcomeAndOnlyRefinesItsCategory()
+    {
+        var harness = new ConversationHarness(new DeterministicLanguageModelProvider
+        {
+            Behavior = (_, _) => throw new AiProviderException(new AiProviderFailure(AiProviderFailureKind.Timeout, 504))
+        });
+        harness.Retriever.Items.Add(ScriptedEvidenceRetriever.Item());
+
+        var response = await harness.AskAsync();
+
+        Assert.Equal(AssistantOutcome.Unavailable, response.Outcome);
+        Assert.Equal(ConversationFailureCategory.Timeout, response.FailureCategory);
+    }
+
+    [Theory]
     [InlineData("en", "Hello!")]
     [InlineData("es", "¡Hola, buenas tardes!")]
     public async Task GreetingRetrievesOrientationInsteadOfMatchingTheGreetingText(string locale, string greeting)

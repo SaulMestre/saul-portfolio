@@ -11,7 +11,7 @@ public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, I
     {
         var exact = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.LexicalSearch,
             () => lexical.SearchAsync(query.SearchText, query.Locale, cancellationToken, limit));
-        var embedding = await generator.EmbedAsync([query.SearchText], EmbeddingPurpose.Query, cancellationToken);
+        var embedding = await EmbedAsync(query, cancellationToken);
         if (!embedding.Succeeded)
         {
             diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!);
@@ -30,6 +30,25 @@ public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, I
                 return items;
             });
         return Fuse(exact, similar, limit);
+    }
+
+    // Only the embedding wait is bounded here; the caller's own cancellation still propagates.
+    private async Task<EmbeddingResult> EmbedAsync(ContextualQuery query, CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (query.EmbeddingBudget is { } limit)
+        {
+            budget.CancelAfter(limit);
+        }
+
+        try
+        {
+            return await generator.EmbedAsync([query.SearchText], EmbeddingPurpose.Query, budget.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return EmbeddingResult.Failed(AiProviderFailureKind.Timeout);
+        }
     }
 
     public static IReadOnlyList<PublishedKnowledgeItem> Fuse(IReadOnlyList<PublishedKnowledgeItem> lexical,
