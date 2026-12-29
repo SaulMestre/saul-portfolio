@@ -32,6 +32,7 @@ type Messages = {
   questionChecking: string;
   conversationSend: string;
   conversationSending: string;
+  conversationStages: Record<"retrieving" | "generating" | "validating", string>;
   conversationCancel: string;
   conversationCancelled: string;
   conversationRetry: string;
@@ -60,7 +61,10 @@ type Messages = {
     | "rate_limited"
     | "busy"
     | "unavailable"
-    | "timeout",
+    | "timeout"
+    | "configuration"
+    | "interrupted"
+    | "provider_limited",
     string
   >;
   featuredProjectsHeading: string;
@@ -218,6 +222,11 @@ export const messages = {
     questionChecking: "Comprobando la disponibilidad del asistente…",
     conversationSend: "Enviar",
     conversationSending: "Esperando la respuesta…",
+    conversationStages: {
+      retrieving: "Buscando en la información publicada…",
+      generating: "Redactando la respuesta…",
+      validating: "Comprobando la respuesta y sus fuentes…",
+    },
     conversationCancel: "Cancelar",
     conversationCancelled: "Solicitud cancelada. Puedes reintentarla o editar tu pregunta.",
     conversationRetry: "Reintentar",
@@ -261,6 +270,10 @@ export const messages = {
       busy: "El asistente está ocupado ahora mismo.",
       unavailable: "El asistente no está disponible en este momento.",
       timeout: "La respuesta ha tardado demasiado. Puedes reintentarlo.",
+      configuration:
+        "El asistente tiene un problema de configuración. Reintentar no lo solucionará.",
+      interrupted: "La conexión se cortó antes de recibir la respuesta. Puedes reintentarlo.",
+      provider_limited: "El asistente ha alcanzado su límite de uso por ahora.",
     },
     featuredProjectsHeading: "Proyectos destacados",
     featuredProjectsEmpty: "Los proyectos se publicarán próximamente.",
@@ -420,6 +433,11 @@ export const messages = {
     questionChecking: "Checking assistant availability…",
     conversationSend: "Send",
     conversationSending: "Waiting for the answer…",
+    conversationStages: {
+      retrieving: "Searching published information…",
+      generating: "Writing the answer…",
+      validating: "Checking the answer and its sources…",
+    },
     conversationCancel: "Cancel",
     conversationCancelled: "Request cancelled. You can retry or edit your question.",
     conversationRetry: "Retry",
@@ -461,6 +479,9 @@ export const messages = {
       busy: "The assistant is busy right now.",
       unavailable: "The assistant is not available right now.",
       timeout: "The answer took too long. You can retry.",
+      configuration: "The assistant has a configuration problem. Retrying will not fix it.",
+      interrupted: "The connection ended before the answer arrived. You can retry.",
+      provider_limited: "The assistant has reached its usage limit for now.",
     },
     featuredProjectsHeading: "Featured projects",
     featuredProjectsEmpty: "Projects will be published soon.",

@@ -6,12 +6,16 @@ import { messages, type Locale } from "../../localization/messages";
 import type { ProjectDetail } from "../projects/project-contract";
 import { useProjectDetail } from "../projects/use-project-detail";
 import { ConversationAnswer } from "./conversation-answer";
-import { resetConversation, sendConversationMessage } from "./conversation-api";
+import {
+  resetConversation,
+  sendConversationMessage,
+  type VisibleFailure,
+} from "./conversation-api";
 import { ConversationDetailPanel } from "./conversation-presentation";
 import {
   maximumMessageLength,
-  type ConversationFailure,
   type ConversationResponse,
+  type ConversationStage,
   type ConversationVersion,
 } from "./conversation-schema";
 import { loadProjectDetail } from "./project-detail-api";
@@ -24,14 +28,21 @@ type PendingRequest = { requestId: string; message: string };
 
 type Phase =
   | { kind: "idle" }
-  | { kind: "sending" }
+  | { kind: "sending"; stage: ConversationStage | null }
   | { kind: "cancelled" }
   | { kind: "cleared" }
-  | { kind: "failed"; failure: ConversationFailure; retryAfterSeconds: number | null };
+  | { kind: "failed"; failure: VisibleFailure; retryAfterSeconds: number | null };
 
-type ConversationProps = { locale: Locale; version?: ConversationVersion };
+// Repeating these requests unchanged cannot succeed.
+const permanentFailures: readonly VisibleFailure[] = [
+  "configuration",
+  "invalid_request",
+  "message_too_large",
+];
 
-export function Conversation({ locale, version = 1 }: ConversationProps) {
+type ConversationProps = { locale: Locale; version?: ConversationVersion; streaming?: boolean };
+
+export function Conversation({ locale, version = 1, streaming = false }: ConversationProps) {
   const copy = messages[locale];
   const [entries, setEntries] = useState<readonly Entry[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -52,17 +63,23 @@ export function Conversation({ locale, version = 1 }: ConversationProps) {
 
   const sending = phase.kind === "sending";
   const canSubmit = !sending && draft.trim().length > 0;
+  const canRetry =
+    phase.kind === "cancelled" ||
+    (phase.kind === "failed" && !permanentFailures.includes(phase.failure));
 
-  async function send(request: PendingRequest) {
+  async function send(request: PendingRequest, stream: boolean) {
     const controller = new AbortController();
     controllerRef.current = controller;
     setPending(request);
-    setPhase({ kind: "sending" });
+    setPhase({ kind: "sending", stage: null });
+    const onStage = (stage: ConversationStage) => {
+      if (controllerRef.current === controller) setPhase({ kind: "sending", stage });
+    };
 
     const result = await sendConversationMessage(
       { requestId: request.requestId, conversationId, locale, message: request.message },
       controller.signal,
-      version,
+      { version, onStage: stream ? onStage : undefined },
     );
     if (controllerRef.current !== controller) return;
     controllerRef.current = null;
@@ -93,16 +110,15 @@ export function Conversation({ locale, version = 1 }: ConversationProps) {
     const message = draft.trim();
     setEntries((current) => [...current, { id: crypto.randomUUID(), role: "user", text: message }]);
     setDraft("");
-    void send({ requestId: crypto.randomUUID(), message });
+    void send({ requestId: crypto.randomUUID(), message }, streaming);
   }
 
   function retry() {
     if (!pending || sending) return;
     const expired = phase.kind === "failed" && phase.failure === "session_expired";
-    void send({
-      requestId: expired ? crypto.randomUUID() : pending.requestId,
-      message: pending.message,
-    });
+    // A manual retry uses the plain transport, which also works where an intermediary breaks streaming.
+    const requestId = expired ? crypto.randomUUID() : pending.requestId;
+    void send({ requestId, message: pending.message }, false);
   }
 
   function cancel() {
@@ -211,7 +227,7 @@ export function Conversation({ locale, version = 1 }: ConversationProps) {
               {copy.conversationCancel}
             </Button>
           )}
-          {(phase.kind === "failed" || phase.kind === "cancelled") && pending && (
+          {canRetry && pending && (
             <Button variant="secondary" onClick={retry}>
               {copy.conversationRetry}
             </Button>
@@ -225,16 +241,15 @@ export function Conversation({ locale, version = 1 }: ConversationProps) {
       </form>
 
       <p role="status" className="conversation-status">
-        {phase.kind === "sending" && copy.conversationSending}
+        {phase.kind === "sending" &&
+          (phase.stage ? copy.conversationStages[phase.stage] : copy.conversationSending)}
         {phase.kind === "cancelled" && copy.conversationCancelled}
         {phase.kind === "cleared" && copy.conversationResetDone}
       </p>
       {phase.kind === "failed" && (
         <p role="alert" className="conversation-error">
           {copy.conversationFailures[phase.failure]}
-          {phase.failure === "busy" && phase.retryAfterSeconds !== null && (
-            <> {busyRetry(copy, phase.retryAfterSeconds)}</>
-          )}
+          {phase.retryAfterSeconds !== null && <> {busyRetry(copy, phase.retryAfterSeconds)}</>}
         </p>
       )}
 

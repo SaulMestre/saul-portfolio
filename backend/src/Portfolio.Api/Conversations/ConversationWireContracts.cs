@@ -19,6 +19,24 @@ public static class ConversationContractVersion
 
 internal static class ConversationWire
 {
+    public static string ToWireValue(this ConversationStage stage) => stage switch
+    {
+        ConversationStage.Retrieving => "retrieving",
+        ConversationStage.Generating => "generating",
+        ConversationStage.Validating => "validating",
+        _ => throw new ArgumentOutOfRangeException(nameof(stage))
+    };
+
+    public static string ToWireValue(this ConversationFailureCategory category) => category switch
+    {
+        ConversationFailureCategory.RateLimited => "rateLimited",
+        ConversationFailureCategory.Unavailable => "unavailable",
+        ConversationFailureCategory.Timeout => "timeout",
+        ConversationFailureCategory.Configuration => "configuration",
+        ConversationFailureCategory.InvalidRequest => "invalidRequest",
+        _ => throw new ArgumentOutOfRangeException(nameof(category))
+    };
+
     public static object VersionOne(ConversationResponse response) => new
     {
         conversationId = response.ConversationId,

@@ -66,8 +66,9 @@ public sealed class EmbeddingResult
             Vectors = vectors.Select(values => new EmbeddedVector(model, values)).ToArray()
         };
 
-    public static EmbeddingResult Failed(AiProviderFailureKind kind) =>
-        new() { Failure = new AiProviderFailure(kind) };
+    public static EmbeddingResult Failed(AiProviderFailureKind kind) => Failed(new AiProviderFailure(kind));
+
+    public static EmbeddingResult Failed(AiProviderFailure failure) => new() { Failure = failure };
 }
 
 public interface IEmbeddingProvider

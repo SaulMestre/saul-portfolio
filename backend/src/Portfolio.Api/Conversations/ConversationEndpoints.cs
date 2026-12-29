@@ -51,18 +51,21 @@ public static class ConversationEndpoints
             (peer is not null && !limiter.TryAcquire("peer:" + peer, options.PeerRequestsPerMinute)))
         {
             ConversationObservability.RecordRejection("rate_limited");
-            return RateLimited();
+            ConversationContractVersion.TryRead(
+                context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo);
+            return ConversationProblem.RateLimited.ToResult(isVersionTwo);
         }
 
         return await next(invocation);
     }
 
-    private static IResult Status(HttpContext context, ConversationAvailability availability)
+    private static IResult Status(
+        HttpContext context, ConversationAvailability availability, ConversationOptions options)
     {
         if (!ConversationContractVersion.TryRead(
             context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo))
         {
-            return InvalidRequest();
+            return ConversationProblem.InvalidRequest.ToResult(isVersionTwo: false);
         }
 
         var available = availability.IsAvailable && context.Items.ContainsKey(PeerItemKey);
@@ -71,7 +74,7 @@ public static class ConversationEndpoints
             {
                 available,
                 contractVersion = ConversationContractVersion.Current,
-                streamingAvailable = false
+                streamingAvailable = available && options.StreamingEnabled
             })
             : Results.Ok(new { available });
     }
@@ -84,16 +87,24 @@ public static class ConversationEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
+        var hasKnownVersion = ConversationContractVersion.TryRead(
+            context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo);
         if (!availability.IsAvailable || !context.Items.ContainsKey(PeerItemKey))
         {
             services.GetRequiredService<ConversationFailureLogger>().Unavailable(availability);
-            return Unavailable();
+            return ConversationProblem.Unavailable.ToResult(isVersionTwo);
         }
 
-        if (!ConversationContractVersion.TryRead(
-            context.Request.Headers[ConversationContractVersion.Header], out var isVersionTwo))
+        if (!hasKnownVersion)
         {
-            return InvalidRequest();
+            return ConversationProblem.InvalidRequest.ToResult(isVersionTwo);
+        }
+
+        var options = services.GetRequiredService<ConversationOptions>();
+        var streams = isVersionTwo && ConversationEventStream.IsRequested(context.Request);
+        if (streams && !options.StreamingEnabled)
+        {
+            return Problem(406, "conversation.streaming_unavailable", "Streaming is not available");
         }
 
         SendBody? body;
@@ -108,7 +119,7 @@ public static class ConversationEndpoints
 
         if (body is null || body.Message is null)
         {
-            return InvalidRequest();
+            return ConversationProblem.InvalidRequest.ToResult(isVersionTwo);
         }
 
         if (body.Message.Length > ConversationLimits.MaximumMessageLength)
@@ -117,21 +128,28 @@ public static class ConversationEndpoints
         }
 
         if (body.ConversationId is { } id &&
-            !limiter.TryAcquire("conversation:" + id.ToString("N"),
-                services.GetRequiredService<ConversationOptions>().ConversationMessagesPerMinute))
+            !limiter.TryAcquire("conversation:" + id.ToString("N"), options.ConversationMessagesPerMinute))
         {
             ConversationObservability.RecordRejection("rate_limited");
-            return RateLimited();
+            return ConversationProblem.RateLimited.ToResult(isVersionTwo);
         }
 
         var started = clock.GetTimestamp();
-        var response = await services.GetRequiredService<ConversationService>().SendAsync(
-            new ConversationRequest(body.RequestId, body.ConversationId, body.Locale ?? string.Empty, body.Message),
-            cancellationToken);
-        ConversationObservability.Record(response.Outcome, body.Locale ?? string.Empty, clock.GetElapsedTime(started));
-        return ToResult(response, isVersionTwo);
-    }
+        var locale = body.Locale ?? string.Empty;
+        var request = new ConversationRequest(body.RequestId, body.ConversationId, locale, body.Message);
+        if (streams)
+        {
+            return await services.GetRequiredService<ConversationEventStream>()
+                .SendAsync(context.Response, request, Record, cancellationToken);
+        }
 
+        var response = await services.GetRequiredService<ConversationService>().SendAsync(request, cancellationToken);
+        Record(response);
+        return ToResult(response, isVersionTwo);
+
+        void Record(ConversationResponse completed) =>
+            ConversationObservability.Record(completed.Outcome, locale, clock.GetElapsedTime(started));
+    }
     private static async Task<IResult> Reset(
         Guid conversationId,
         HttpContext context,
@@ -142,38 +160,22 @@ public static class ConversationEndpoints
         if (!availability.IsAvailable || !context.Items.ContainsKey(PeerItemKey))
         {
             services.GetRequiredService<ConversationFailureLogger>().Unavailable(availability);
-            return Unavailable();
+            return ConversationProblem.Unavailable.ToResult(isVersionTwo: false);
         }
 
         await services.GetRequiredService<ConversationService>().ResetAsync(conversationId, cancellationToken);
         return Results.NoContent();
     }
 
-    private static IResult ToResult(ConversationResponse response, bool isVersionTwo) => response.Outcome switch
+    private static IResult ToResult(ConversationResponse response, bool isVersionTwo)
     {
-        AssistantOutcome.Supported or AssistantOutcome.InsufficientKnowledge or
-            AssistantOutcome.OutOfScope or AssistantOutcome.Restricted => Results.Ok(isVersionTwo
-                ? ConversationWire.VersionTwo(response)
-                : ConversationWire.VersionOne(response)),
-        AssistantOutcome.InvalidRequest => InvalidRequest(),
-        AssistantOutcome.ExpiredSession => Problem(404, "conversation.session_expired", "Session expired"),
-        AssistantOutcome.RequestInProgress => Problem(409, "conversation.request_in_progress", "Request in progress"),
-        AssistantOutcome.RateLimited => RateLimited(),
-        AssistantOutcome.Busy => Busy(),
-        AssistantOutcome.Timeout => Problem(504, "conversation.timeout", "Assistant timed out"),
-        _ => Unavailable()
-    };
+        if (!response.Outcome.IsAnswerOutcome())
+        {
+            return ConversationProblem.For(response).ToResult(isVersionTwo);
+        }
 
-    private static IResult InvalidRequest() => Problem(400, "conversation.invalid_request", "Invalid request");
-
-    private static IResult Busy() => new RetryAfterResult(
-        Problem(503, "conversation.busy", "Assistant busy"), 5);
-
-    private static IResult RateLimited() => new RetryAfterResult(
-        Problem(429, "conversation.rate_limited", "Too many requests"), 60);
-
-    private static IResult Unavailable() => Problem(503, "conversation.unavailable", "Assistant unavailable");
-
+        return Results.Ok(isVersionTwo ? ConversationWire.VersionTwo(response) : ConversationWire.VersionOne(response));
+    }
     private static IResult Problem(int status, string code, string title) => Results.Problem(
         statusCode: status,
         title: title,
@@ -206,13 +208,4 @@ public static class ConversationEndpoints
     }
 
     private sealed record SendBody(Guid RequestId, Guid? ConversationId, string? Locale, string? Message);
-
-    private sealed class RetryAfterResult(IResult inner, int seconds) : IResult
-    {
-        public Task ExecuteAsync(HttpContext httpContext)
-        {
-            httpContext.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return inner.ExecuteAsync(httpContext);
-        }
-    }
 }

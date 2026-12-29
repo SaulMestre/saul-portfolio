@@ -9,6 +9,9 @@ public sealed record ConversationOptions
 
     public bool Enabled { get; init; }
 
+    /// <summary>Off until incremental delivery is verified through the deployed ingress.</summary>
+    public bool StreamingEnabled { get; init; }
+
     public int ConversationMessagesPerMinute { get; init; } = ConversationRateLimiter.ConversationMessagesPerMinute;
     public int PeerRequestsPerMinute { get; init; } = ConversationRateLimiter.PeerRequestsPerMinute;
     public int GlobalRequestsPerMinute { get; init; } = ConversationRateLimiter.GlobalRequestsPerMinute;
@@ -34,6 +37,7 @@ public sealed record ConversationOptions
         return new ConversationOptions
         {
             Enabled = section.GetValue<bool>("Enabled"),
+            StreamingEnabled = section.GetValue<bool>("StreamingEnabled"),
             ConversationMessagesPerMinute = section.GetValue("ConversationMessagesPerMinute",
                 ConversationRateLimiter.ConversationMessagesPerMinute),
             PeerRequestsPerMinute = section.GetValue("PeerRequestsPerMinute", ConversationRateLimiter.PeerRequestsPerMinute),

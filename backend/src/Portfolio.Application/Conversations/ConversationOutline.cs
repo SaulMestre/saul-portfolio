@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Portfolio.Application.Ai;
+using Portfolio.Application.Knowledge;
 
 namespace Portfolio.Application.Conversations;
 
@@ -51,6 +53,17 @@ public sealed class ConversationOutline
 
         return outline;
     }
+
+    /// <summary>Discloses only topics that current evidence proves are still published, using their current titles.</summary>
+    public IReadOnlyList<LanguageModelTopic> ConfirmedBy(IReadOnlyList<PublishedKnowledgeItem> evidence) =>
+        Topics.Select(topic => (topic.Facets, Current: evidence.FirstOrDefault(item => item.DocumentId == topic.Subject.DocumentId)))
+            .Where(topic => topic.Current is not null)
+            .Select(topic => new LanguageModelTopic(topic.Current!.Title, Names(topic.Facets, supported: true),
+                Names(topic.Facets, supported: false)))
+            .ToArray();
+
+    private static string[] Names(IReadOnlyList<OutlineFacet> facets, bool supported) =>
+        [.. facets.Where(item => item.Supported == supported).Select(item => item.Facet.ToString().ToLowerInvariant())];
 
     // A facet answered once stays supported; a later unanswered question does not undo that.
     private OutlineFacet[] Merge(Guid documentId, IReadOnlyList<QuestionFacet> facets, bool supported)

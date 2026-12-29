@@ -409,3 +409,61 @@ describe("Conversation version 2", () => {
     expect(screen.queryByRole("button", { name: /Explore/ })).toBeNull();
   });
 });
+
+describe("Conversation progress and failures", () => {
+  const encoder = new TextEncoder();
+  const frame = (event: string, data: unknown) =>
+    encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  it("shows only reported stages and retries an interruption once with the plain transport", async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const fetchMock = stubMessages((body) =>
+      fetchMock.mock.calls.length > 1
+        ? json(answerFor(body))
+        : new Response(new ReadableStream({ start: (controller) => void (source = controller) }), {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+    );
+    render(<Conversation locale="en" version={2} streaming />);
+    ask("Progress?");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("Waiting for the answer…");
+    await waitFor(() => expect(source).toBeDefined());
+    source?.enqueue(frame("progress", { sequence: 1, stage: "retrieving" }));
+    await waitFor(() => expect(status.textContent).toBe("Searching published information…"));
+    source?.enqueue(frame("progress", { sequence: 2, stage: "generating" }));
+    await waitFor(() => expect(status.textContent).toBe("Writing the answer…"));
+    source?.close();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("connection ended");
+    expect(screen.queryByTestId("assistant-entry")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Synthetic grounded answer.")).toBeTruthy();
+    expect(sentBody(fetchMock, 1).requestId).toBe(sentBody(fetchMock, 0).requestId);
+    const accept = (call: number) =>
+      new Headers((fetchMock.mock.calls[call]?.[1] as RequestInit).headers).get("accept");
+    expect([accept(0), accept(1)]).toEqual(["text/event-stream", "application/json"]);
+  });
+
+  it.each([
+    ["en", "conversation.busy", "rateLimited", "usage limit", true],
+    ["es", "conversation.busy", "rateLimited", "límite de uso", true],
+    ["en", "conversation.unavailable", "unavailable", "not available", true],
+    ["en", "conversation.unavailable", "configuration", "configuration problem", false],
+    ["es", "conversation.timeout", "timeout", "tardado demasiado", true],
+  ] as const)(
+    "explains %s %s/%s and offers a retry only when it can help",
+    async (locale, code, failureCategory, fragment, canRetry) => {
+      stubMessages(() => json({ code, failureCategory, retryAfterSeconds: 20 }, { status: 503 }));
+      render(<Conversation locale={locale} version={2} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello?" } });
+      fireEvent.click(screen.getByRole("button", { name: locale === "en" ? "Send" : "Enviar" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(fragment);
+      expect(alert.textContent).toContain("20");
+      const retry = screen.queryByRole("button", { name: /Retry|Reintentar/ });
+      expect(retry !== null).toBe(canRetry);
+    },
+  );
+});

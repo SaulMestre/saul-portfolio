@@ -11,9 +11,12 @@ public sealed class ConversationService(
     ConversationRuntimeOptions options,
     TimeProvider clock,
     IConversationFailureDiagnostics? diagnostics = null,
-    ConversationPresentationResolver? presentations = null)
+    ConversationPresentationResolver? presentations = null,
+    IConversationMetrics? metrics = null)
 {
-    public async Task<ConversationResponse> SendAsync(ConversationRequest request, CancellationToken cancellationToken)
+    /// <param name="onStage">Called synchronously when a stage starts. It must not block or throw.</param>
+    public async Task<ConversationResponse> SendAsync(
+        ConversationRequest request, CancellationToken cancellationToken, Action<ConversationStage>? onStage = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var message = NormalizeMessage(request);
@@ -39,7 +42,7 @@ public sealed class ConversationService(
                 return completed;
             }
 
-            var response = await RunAsync(request, session, message, cancellationToken);
+            var response = await RunAsync(request, session, message, onStage, cancellationToken);
             discard = created && !response.Outcome.IsAnswerOutcome();
             return discard ? response with { ConversationId = null } : response;
         }
@@ -50,7 +53,8 @@ public sealed class ConversationService(
     }
 
     private async Task<ConversationResponse> RunAsync(
-        ConversationRequest request, ConversationSession session, string message, CancellationToken cancellationToken)
+        ConversationRequest request, ConversationSession session, string message, Action<ConversationStage>? onStage,
+        CancellationToken cancellationToken)
     {
         using var lease = admission.TryAcquire();
         if (lease is null)
@@ -63,16 +67,20 @@ public sealed class ConversationService(
         timeout.CancelAfter(options.RequestTimeout);
         try
         {
-            var response = await GenerateAsync(request, session, message, timeout.Token);
+            var response = await GenerateAsync(new PendingTurn(request, session, message, onStage), timeout.Token);
             session.Touch(clock.GetUtcNow());
             return response;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            diagnostics?.Failure(ConversationFailureStage.Request, AiProviderFailureKind.Timeout);
-            return Failure(request, session.ConversationId, AssistantOutcome.Timeout);
+            diagnostics?.Failure(ConversationFailureStage.Request, new AiProviderFailure(AiProviderFailureKind.Timeout));
+            return Failure(request, session.ConversationId, AssistantOutcome.Timeout) with
+            {
+                FailureCategory = ConversationFailureCategory.Timeout
+            };
         }
     }
+
     public Task ResetAsync(Guid conversationId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -80,24 +88,24 @@ public sealed class ConversationService(
         return Task.CompletedTask;
     }
 
-    private async Task<ConversationResponse> GenerateAsync(
-        ConversationRequest request, ConversationSession session, string message, CancellationToken cancellationToken)
+    private async Task<ConversationResponse> GenerateAsync(PendingTurn turn, CancellationToken cancellationToken)
     {
+        var (request, session, message, _) = turn;
         if (ConversationPolicy.Evaluate(message) == PolicyDecision.Restricted)
         {
-            return Complete(new PendingTurn(request, session, message), AssistantOutcome.Restricted,
+            return Complete(turn, AssistantOutcome.Restricted,
                 [new("scope", "restricted"), new("response", "completed")], topics: null);
         }
 
         var question = ConversationQuestion.Read(message);
         var focus = ConversationFocusResolver.Resolve(question, session.Turns, session.Outline);
-        var turn = new PendingTurn(request, session, message);
         if (focus.Kind == FocusKind.Clarify)
         {
             return Insufficient(turn, new TurnTopics(null, question.Facets), ConversationClarification.Subject);
         }
 
         FocusedEvidence evidence;
+        var started = Start(turn, ConversationStage.Retrieving);
         try
         {
             // A focused search looks deeper so that the subject's passages can be placed first.
@@ -118,22 +126,37 @@ public sealed class ConversationService(
                 new ConversationEvent("knowledge", "unavailable"));
         }
 
+        metrics?.StageCompleted(ConversationStage.Retrieving, clock.GetElapsedTime(started));
         if (evidence.Items.Count == 0)
         {
             return Insufficient(turn, Unanswered(question, evidence.Subjects));
         }
 
+        started = Start(turn, ConversationStage.Generating);
         var result = await AiProviderGuard.GenerateAsync(
             languageModel, CreateProviderRequest(turn, question, focus, evidence), cancellationToken);
+        metrics?.StageCompleted(ConversationStage.Generating, clock.GetElapsedTime(started));
         if (result.Succeeded)
         {
+            metrics?.TokensUsed(result.Usage);
+            Start(turn, ConversationStage.Validating);
             return Interpret(turn, question, evidence, result);
         }
 
-        var kind = result.Failure!.Kind;
-        diagnostics?.Failure(ConversationFailureStage.LanguageModel, kind);
-        return Failure(request, session.ConversationId, MapFailure(kind),
-            new ConversationEvent("response", "unavailable"));
+        var failure = result.Failure!;
+        diagnostics?.Failure(ConversationFailureStage.LanguageModel, failure);
+        return Failure(request, session.ConversationId, MapFailure(failure.Kind),
+            new ConversationEvent("response", "unavailable")) with
+        {
+            FailureCategory = Categorize(failure.Kind),
+            RetryAfterSeconds = failure.RetryAfterSeconds
+        };
+    }
+
+    private long Start(PendingTurn turn, ConversationStage stage)
+    {
+        turn.OnStage?.Invoke(stage);
+        return clock.GetTimestamp();
     }
 
     private LanguageModelRequest CreateProviderRequest(
@@ -152,20 +175,9 @@ public sealed class ConversationService(
                 .Where(subject => ConversationFocusResolver.Includes(evidence.Subjects, subject))
                 .Select(subject => subject.Title).Distinct(StringComparer.Ordinal).ToArray(),
             Projects = projects,
-            Discussed = focus.Kind == FocusKind.Exploration ? Discussed(turn.Session.Outline, evidence.Items) : []
+            Discussed = focus.Kind == FocusKind.Exploration ? turn.Session.Outline.ConfirmedBy(evidence.Items) : []
         };
     }
-
-    // Only topics that current evidence confirms as published are disclosed, using their current titles.
-    private static LanguageModelTopic[] Discussed(
-        ConversationOutline outline, IReadOnlyList<PublishedKnowledgeItem> evidence) =>
-        outline.Topics
-            .Select(topic => (topic.Facets, Current: evidence.FirstOrDefault(item => item.DocumentId == topic.Subject.DocumentId)))
-            .Where(topic => topic.Current is not null)
-            .Select(topic => new LanguageModelTopic(topic.Current!.Title,
-                topic.Facets.Where(item => item.Supported).Select(item => item.Facet.ToString().ToLowerInvariant()).ToArray(),
-                topic.Facets.Where(item => !item.Supported).Select(item => item.Facet.ToString().ToLowerInvariant()).ToArray()))
-            .ToArray();
 
     private ConversationResponse Interpret(
         PendingTurn turn, ConversationQuestion question, FocusedEvidence evidence, LanguageModelResult result)
@@ -180,14 +192,14 @@ public sealed class ConversationService(
             case AssistantAnswerKind.Supported:
                 break;
             default:
-                diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
+                ReportInvalidAnswer();
                 return Failure(turn.Request, turn.Session.ConversationId, AssistantOutcome.Unavailable);
         }
 
         var answer = result.Answer.Trim();
         if (answer.Length == 0 || answer.Length > ConversationLimits.MaximumAnswerLength)
         {
-            diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
+            ReportInvalidAnswer();
             return Failure(turn.Request, turn.Session.ConversationId, AssistantOutcome.Unavailable,
                 new ConversationEvent("response", "unavailable"));
         }
@@ -206,6 +218,9 @@ public sealed class ConversationService(
             new TurnTopics(subjects, question.FacetsAbout(subjects)), answer, cited,
             views: presentations?.Resolve(question, turn.Request.Locale, cited, result.Presentations));
     }
+
+    private void ReportInvalidAnswer() => diagnostics?.Failure(
+        ConversationFailureStage.ResponseValidation, new AiProviderFailure(AiProviderFailureKind.InvalidResponse));
 
     // An unanswered question about a new subject clears the focus so that a later "it" cannot revert to a stale one.
     private static TurnTopics Unanswered(ConversationQuestion question, IReadOnlyList<KnowledgeSubject> focus) =>
@@ -243,13 +258,25 @@ public sealed class ConversationService(
         Guid? conversationId,
         AssistantOutcome outcome,
         params ConversationEvent[] events) =>
-        new(conversationId, request.RequestId, outcome, null, [], events);
+        new(conversationId, request.RequestId, outcome, null, [], events)
+        {
+            FailureCategory = outcome == AssistantOutcome.Unavailable ? ConversationFailureCategory.Unavailable : null
+        };
 
     private static AssistantOutcome MapFailure(AiProviderFailureKind kind) => kind switch
     {
         AiProviderFailureKind.Timeout => AssistantOutcome.Timeout,
         AiProviderFailureKind.RateLimited => AssistantOutcome.Busy,
         _ => AssistantOutcome.Unavailable
+    };
+
+    private static ConversationFailureCategory Categorize(AiProviderFailureKind kind) => kind switch
+    {
+        AiProviderFailureKind.RateLimited => ConversationFailureCategory.RateLimited,
+        AiProviderFailureKind.Timeout => ConversationFailureCategory.Timeout,
+        AiProviderFailureKind.Misconfigured => ConversationFailureCategory.Configuration,
+        AiProviderFailureKind.InvalidRequest => ConversationFailureCategory.InvalidRequest,
+        _ => ConversationFailureCategory.Unavailable
     };
 
     private static string? NormalizeMessage(ConversationRequest request)
@@ -263,5 +290,6 @@ public sealed class ConversationService(
         return trimmed.Length > ConversationLimits.MaximumMessageLength ? null : trimmed;
     }
 
-    private sealed record PendingTurn(ConversationRequest Request, ConversationSession Session, string Message);
+    private sealed record PendingTurn(
+        ConversationRequest Request, ConversationSession Session, string Message, Action<ConversationStage>? OnStage);
 }

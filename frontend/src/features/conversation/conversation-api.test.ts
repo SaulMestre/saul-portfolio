@@ -89,7 +89,7 @@ describe("sendConversationMessage", () => {
 
   it("requests version 2 explicitly and keeps the answer when an extension is invalid", async () => {
     const fetchMock = stubFetch(json({ ...answer, presentations: [{ kind: "html" }] }));
-    expect(await sendConversationMessage(request, undefined, 2)).toEqual({
+    expect(await sendConversationMessage(request, undefined, { version: 2 })).toEqual({
       ok: true,
       response: answer,
     });
@@ -195,4 +195,111 @@ describe("resetConversation", () => {
       expect(await resetConversation(conversationId)).toBe(false);
     },
   );
+});
+
+describe("event stream", () => {
+  const encoder = new TextEncoder();
+  const frame = (event: string, data: unknown) =>
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const progress = (sequence: number, stage: string) => frame("progress", { sequence, stage });
+  const result = (sequence: number, response: unknown = answer) =>
+    frame("result", { sequence, response });
+
+  function stream(...chunks: string[]) {
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      }),
+      { headers: { "Content-Type": "text/event-stream" } },
+    );
+  }
+
+  async function receive(response: Response | Error) {
+    const fetchMock = stubFetch(response);
+    const stages: string[] = [];
+    const outcome = await sendConversationMessage(request, undefined, {
+      version: 2,
+      onStage: (stage) => stages.push(stage),
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    return { outcome, stages, fetchMock };
+  }
+
+  const interrupted = { ok: false, failure: "interrupted", retryAfterSeconds: null };
+
+  it("reports real stages and returns the validated result across chunk boundaries", async () => {
+    const text = progress(1, "retrieving") + progress(2, "generating") + result(3);
+    const { outcome, stages, fetchMock } = await receive(stream(text.slice(0, 25), text.slice(25)));
+    expect(outcome).toEqual({ ok: true, response: answer });
+    expect(stages).toEqual(["retrieving", "generating"]);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new Headers(init.headers).get("accept")).toBe("text/event-stream");
+  });
+
+  it("accepts an ordinary JSON answer to a stream request", async () => {
+    expect((await receive(json(answer))).outcome).toEqual({ ok: true, response: answer });
+  });
+
+  it.each([
+    ["the end without a terminal frame", [progress(1, "retrieving")]],
+    ["an empty stream", []],
+    ["an unknown stage", [progress(1, "thinking"), result(2)]],
+    ["a repeated stage", [progress(1, "retrieving"), progress(2, "retrieving"), result(3)]],
+    ["a sequence gap", [progress(1, "retrieving"), result(3)]],
+    ["an unknown event", [frame("token", { sequence: 1, text: "partial" }), result(2)]],
+    ["malformed data", ["event: result\ndata: {broken\n\n"]],
+    ["an invalid answer", [result(1, { ...answer, answer: null })]],
+    ["an oversized frame", [`event: progress\ndata: ${"x".repeat(70_000)}`]],
+  ])("reports %s as an interruption without resending", async (_name, chunks) => {
+    expect((await receive(stream(...chunks))).outcome).toEqual(interrupted);
+  });
+
+  it("ignores anything after the terminal frame", async () => {
+    const { outcome, stages } = await receive(stream(result(1), progress(2, "retrieving")));
+    expect(outcome).toEqual({ ok: true, response: answer });
+    expect(stages).toEqual([]);
+  });
+
+  it("maps a terminal failure and its bounded hint", async () => {
+    const failure = (details: object) =>
+      stream(frame("failure", { sequence: 1, code: "conversation.busy", ...details }));
+    expect(
+      (await receive(failure({ failureCategory: "rateLimited", retryAfterSeconds: 42 }))).outcome,
+    ).toEqual({ ok: false, failure: "provider_limited", retryAfterSeconds: 42 });
+    expect(
+      (await receive(failure({ failureCategory: "secret", retryAfterSeconds: 9999 }))).outcome,
+    ).toEqual({ ok: false, failure: "busy", retryAfterSeconds: null });
+  });
+
+  it("distinguishes a lost connection from a cancellation", async () => {
+    const broken = (error: Error) =>
+      new Response(new ReadableStream({ pull: (controller) => controller.error(error) }), {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    expect((await receive(broken(new TypeError("network")))).outcome).toEqual(interrupted);
+    expect(
+      (await receive(broken(new DOMException("aborted", "AbortError")))).outcome,
+    ).toMatchObject({ failure: "cancelled" });
+  });
+});
+
+describe("version 2 failures", () => {
+  it.each([
+    ["conversation.busy", "rateLimited", "provider_limited"],
+    ["conversation.busy", "unavailable", "busy"],
+    ["conversation.unavailable", "configuration", "configuration"],
+    ["conversation.unavailable", "invalidRequest", "configuration"],
+    ["conversation.unavailable", "unavailable", "unavailable"],
+    ["conversation.timeout", "timeout", "timeout"],
+  ])("shows %s in category %s as %s", async (code, failureCategory, failure) => {
+    stubFetch(json({ code, failureCategory, retryAfterSeconds: 9 }, { status: 503 }));
+    expect(await sendConversationMessage(request, undefined, { version: 2 })).toEqual({
+      ok: false,
+      failure,
+      retryAfterSeconds: 9,
+    });
+  });
 });

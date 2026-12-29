@@ -84,21 +84,21 @@ description: "Test-first implementation tasks for conversational intelligence an
 **Independent test**: Fake errors, real stage events, JSON/SSE parity, cancellation/duplicate and old-client behavior.
 
 ### Tests first
-- [ ] T035 [P] [US4] Extend `backend/tests/Portfolio.Tests/Ai/GeminiProviderTests.cs` for safe 429, 503, timeout, configuration and invalid request category/hints, no auto retry (FR-010, FR-011).
-- [ ] T036 [P] [US4] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationFailureDiagnosticsTests.cs` and `ConversationObservabilityTests.cs` (same directory) for sanitized diagnostics, allowed metrics, absence of visitor/provider raw data (FR-010, FR-011).
-- [ ] T037 [P] [US4] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationAdmissionTests.cs` for cancellation, reset, duplicates and single generation attempt (FR-009–011).
-- [ ] T038 [US4] Add SSE/JSON parity, pre-admission negotiation, terminal failure and disconnect regressions to `backend/tests/Portfolio.Tests/Conversations/ConversationEndpointTests.cs` (FR-009, FR-011, FR-013).
-- [ ] T039 [P] [US4] Extend `frontend/src/app/api/conversations/conversation-proxy.test.ts` with streamed response, headers, forwarding and abort tests (FR-009, FR-011).
-- [ ] T040 [P] [US4] Extend `frontend/src/features/conversation/conversation-api.test.ts` for bounded SSE parser, invalid/EOF frames, no automatic resend (FR-009, FR-010).
-- [ ] T041 [P] [US4] Extend `frontend/src/features/conversation/conversation.test.tsx` for real progress only, manual retry, cancel, configuration/timeout localized states, no partial answer (FR-009, FR-010, FR-013).
+- [X] T035 [P] [US4] Extend `backend/tests/Portfolio.Tests/Ai/GeminiProviderTests.cs` for safe 429, 503, timeout, configuration and invalid request category/hints, no auto retry (FR-010, FR-011).
+- [X] T036 [P] [US4] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationFailureDiagnosticsTests.cs` and `ConversationObservabilityTests.cs` (same directory) for sanitized diagnostics, allowed metrics, absence of visitor/provider raw data (FR-010, FR-011).
+- [X] T037 [P] [US4] Extend `backend/tests/Portfolio.Tests/Conversations/ConversationAdmissionTests.cs` for cancellation, reset, duplicates and single generation attempt (FR-009–011).
+- [X] T038 [US4] Add SSE/JSON parity, pre-admission negotiation, terminal failure and disconnect regressions to `backend/tests/Portfolio.Tests/Conversations/ConversationEndpointTests.cs` (FR-009, FR-011, FR-013).
+- [X] T039 [P] [US4] Extend `frontend/src/app/api/conversations/conversation-proxy.test.ts` with streamed response, headers, forwarding and abort tests (FR-009, FR-011).
+- [X] T040 [P] [US4] Extend `frontend/src/features/conversation/conversation-api.test.ts` for bounded SSE parser, invalid/EOF frames, no automatic resend (FR-009, FR-010).
+- [X] T041 [P] [US4] Extend `frontend/src/features/conversation/conversation.test.tsx` for real progress only, manual retry, cancel, configuration/timeout localized states, no partial answer (FR-009, FR-010, FR-013).
 
 ### Implementation
-- [ ] T042 [US4] Categorize safe upstream status and bounded retry hints in `backend/src/Portfolio.Infrastructure/Ai/Gemini/GeminiTransport.cs` and `backend/src/Portfolio.Application/Ai/AiContracts.cs` without payload logging or auto retry (FR-010, FR-011).
-- [ ] T043 [US4] Update `backend/src/Portfolio.Api/Conversations/ConversationFailureLogger.cs` and `ConversationObservability.cs` (same directory) for safe stage/category/status/aggregate usage and duration (FR-010, FR-011).
-- [ ] T044 [US4] Emit actual stages from `backend/src/Portfolio.Application/Conversations/ConversationService.cs`; implement SSE adapter in new `backend/src/Portfolio.Api/Conversations/ConversationEventStream.cs` and integrate `ConversationEndpoints.cs` (same directory), preserve existing admission/timeouts and terminal transaction semantics (FR-009, FR-011, FR-013).
-- [ ] T045 [US4] Stream approved headers/body with cancel propagation in `frontend/src/app/api/conversations/conversation-proxy.ts`; implement bounded parser in `frontend/src/features/conversation/conversation-api.ts` and schema; preserve JSON fallback without auto-resend (FR-009, FR-010).
-- [ ] T046 [US4] Update `frontend/src/features/conversation/conversation.tsx` and `frontend/src/localization/messages.ts` with real stages, localized failure and explicit retry/cancel behavior; safe hints only (FR-009, FR-010, FR-013).
-- [ ] T047 [US4] Run US4 tests and verify no duplicate/partial commits, no excess provider calls and unchanged v1 behavior (SC-004–005).
+- [X] T042 [US4] Categorize safe upstream status and bounded retry hints in `backend/src/Portfolio.Infrastructure/Ai/Gemini/GeminiTransport.cs` and `backend/src/Portfolio.Application/Ai/AiContracts.cs` without payload logging or auto retry (FR-010, FR-011).
+- [X] T043 [US4] Update `backend/src/Portfolio.Api/Conversations/ConversationFailureLogger.cs` and `ConversationObservability.cs` (same directory) for safe stage/category/status/aggregate usage and duration (FR-010, FR-011).
+- [X] T044 [US4] Emit actual stages from `backend/src/Portfolio.Application/Conversations/ConversationService.cs`; implement SSE adapter in new `backend/src/Portfolio.Api/Conversations/ConversationEventStream.cs` and integrate `ConversationEndpoints.cs` (same directory), preserve existing admission/timeouts and terminal transaction semantics (FR-009, FR-011, FR-013).
+- [X] T045 [US4] Stream approved headers/body with cancel propagation in `frontend/src/app/api/conversations/conversation-proxy.ts`; implement bounded parser in `frontend/src/features/conversation/conversation-api.ts` and schema; preserve JSON fallback without auto-resend (FR-009, FR-010).
+- [X] T046 [US4] Update `frontend/src/features/conversation/conversation.tsx` and `frontend/src/localization/messages.ts` with real stages, localized failure and explicit retry/cancel behavior; safe hints only (FR-009, FR-010, FR-013).
+- [X] T047 [US4] Run US4 tests and verify no duplicate/partial commits, no excess provider calls and unchanged v1 behavior (SC-004–005).
 
 ## Phase 7: Polish & cross-cutting validation
 

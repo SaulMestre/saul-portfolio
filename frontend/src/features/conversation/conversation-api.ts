@@ -1,4 +1,5 @@
 import {
+  conversationFailureDetails,
   conversationFailureFromProblem,
   conversationRequestSchema,
   conversationStatusSchema,
@@ -6,19 +7,35 @@ import {
   conversationVersionHeader,
   parseConversationResponse,
   type ConversationFailure,
+  type ConversationFailureDetails,
   type ConversationRequest,
   type ConversationResponse,
+  type ConversationStage,
   type ConversationVersion,
 } from "./conversation-schema";
+import { conversationStreamType, readConversationStream } from "./conversation-stream";
 
 const basePath = "/api/conversations";
 const defaultBusyRetrySeconds = 5;
 const maximumRetrySeconds = 3600;
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Failures as the visitor should understand them, including those only version 2 can distinguish. */
+export type VisibleFailure =
+  | ConversationFailure
+  | "configuration"
+  | "interrupted"
+  | "provider_limited";
+
 export type SendResult =
   | { ok: true; response: ConversationResponse }
-  | { ok: false; failure: ConversationFailure | "cancelled"; retryAfterSeconds: number | null };
+  | { ok: false; failure: VisibleFailure | "cancelled"; retryAfterSeconds: number | null };
+
+type SendOptions = {
+  version?: ConversationVersion;
+  /** Requests the event stream; the server must have advertised it. */
+  onStage?: (stage: ConversationStage) => void;
+};
 
 export type ConversationCapabilities = {
   available: boolean;
@@ -29,10 +46,20 @@ export type ConversationCapabilities = {
 const unavailable: ConversationCapabilities = { available: false, version: 1, streaming: false };
 
 function failed(
-  failure: ConversationFailure | "cancelled",
+  failure: VisibleFailure | "cancelled",
   retryAfterSeconds: number | null = null,
 ): SendResult {
   return { ok: false, failure, retryAfterSeconds };
+}
+
+// Quota is claimed only when the server reports a rate limit, never for a generic outage.
+function describe(
+  failure: ConversationFailure,
+  { failureCategory }: ConversationFailureDetails,
+): VisibleFailure {
+  if (failure === "busy" && failureCategory === "rateLimited") return "provider_limited";
+  const isPermanent = failureCategory === "configuration" || failureCategory === "invalidRequest";
+  return failure === "unavailable" && isPermanent ? "configuration" : failure;
 }
 
 function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
@@ -85,7 +112,7 @@ export async function getConversationCapabilities(
 export async function sendConversationMessage(
   request: ConversationRequest,
   signal?: AbortSignal,
-  version: ConversationVersion = 1,
+  { version = 1, onStage }: SendOptions = {},
 ): Promise<SendResult> {
   const validated = conversationRequestSchema.safeParse(request);
   if (!validated.success) return failed("invalid_request");
@@ -95,7 +122,7 @@ export async function sendConversationMessage(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Accept: "application/json",
+        Accept: onStage && version === 2 ? conversationStreamType : "application/json",
         ...(version === 2 ? { [conversationVersionHeader]: "2" } : {}),
       },
       body: JSON.stringify(validated.data),
@@ -103,12 +130,16 @@ export async function sendConversationMessage(
       credentials: "omit",
       signal,
     });
+    if (onStage && response.ok && response.body && isStream(response)) {
+      return await receiveStream(response.body, request.requestId, onStage, signal);
+    }
     const body = await readJson(response);
     if (!response.ok) {
       const failure = conversationFailureFromProblem(body) ?? "unavailable";
-      const retryAfter = readRetryAfter(response);
+      const details = version === 2 ? conversationFailureDetails(body) : {};
+      const retryAfter = details.retryAfterSeconds ?? readRetryAfter(response);
       return failed(
-        failure,
+        describe(failure, details),
         failure === "busy" ? (retryAfter ?? defaultBusyRetrySeconds) : retryAfter,
       );
     }
@@ -121,6 +152,36 @@ export async function sendConversationMessage(
     if (error instanceof TypeError || error instanceof DOMException) return failed("unavailable");
     throw error;
   }
+}
+
+function isStream(response: Response): boolean {
+  return response.headers.get("Content-Type")?.startsWith(conversationStreamType) === true;
+}
+
+async function receiveStream(
+  body: ReadableStream<Uint8Array>,
+  requestId: string,
+  onStage: (stage: ConversationStage) => void,
+  signal: AbortSignal | undefined,
+): Promise<SendResult> {
+  try {
+    for await (const frame of readConversationStream(body)) {
+      if (frame.event === "progress") {
+        onStage(frame.stage);
+      } else if (frame.event === "failure") {
+        const { failure, details } = frame;
+        return failed(describe(failure, details), details.retryAfterSeconds ?? null);
+      } else {
+        return frame.response.requestId === requestId
+          ? { ok: true, response: frame.response }
+          : failed("unavailable");
+      }
+    }
+  } catch (error: unknown) {
+    if (isAbort(error, signal)) return failed("cancelled");
+    if (!(error instanceof TypeError || error instanceof DOMException)) throw error;
+  }
+  return failed("interrupted");
 }
 
 export async function resetConversation(conversationId: string): Promise<boolean> {

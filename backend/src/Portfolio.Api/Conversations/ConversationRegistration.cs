@@ -66,7 +66,11 @@ public static class ConversationRegistration
             provider.GetRequiredService<ConversationOptions>().Runtime,
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IConversationFailureDiagnostics>(),
-            provider.GetService<ProjectQueries>() is { } projects ? new ConversationPresentationResolver(projects) : null));
+            provider.GetService<ProjectQueries>() is { } projects ? new ConversationPresentationResolver(projects) : null,
+            new ConversationMetrics()));
+        services.AddSingleton(provider => new ConversationEventStream(
+            provider.GetRequiredService<ConversationService>(),
+            provider.GetRequiredService<IConversationFailureDiagnostics>()));
         if (configuration.GetValue<bool>("Knowledge:SemanticEnabled") &&
             services.Any(descriptor => descriptor.ServiceType == typeof(IKnowledgeDocumentStore)))
         {

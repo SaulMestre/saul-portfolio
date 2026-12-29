@@ -36,7 +36,11 @@ export function QuestionEntry({ locale }: { locale: Locale }) {
           </div>
         </div>
         {capabilities?.available ? (
-          <Conversation locale={locale} version={capabilities.version} />
+          <Conversation
+            locale={locale}
+            version={capabilities.version}
+            streaming={capabilities.streaming}
+          />
         ) : (
           <>
             <label className="sr-only" htmlFor="portfolio-question">

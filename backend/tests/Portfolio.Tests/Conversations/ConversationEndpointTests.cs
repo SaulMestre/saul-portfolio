@@ -19,6 +19,7 @@ public sealed class ConversationEndpointTests
 {
     private const string Token = "synthetic-conversation-token-0123456789";
     private const string Peer = "203.0.113.7";
+    private const string EventStream = "text/event-stream";
 
     [Fact]
     public async Task WithoutProviderConfigurationTheAssistantIsSafelyUnavailable()
@@ -321,6 +322,121 @@ public sealed class ConversationEndpointTests
         Assert.Equal(0, app.Provider.Calls);
     }
 
+    [Fact]
+    public async Task VersionTwoFailuresAddSafeCategoriesAndVersionOneStaysUnchanged()
+    {
+        await using var app = new Fixture(behavior: (_, _) =>
+            throw new AiProviderException(new AiProviderFailure(AiProviderFailureKind.RateLimited, 429, 42)));
+
+        var legacy = await app.Send("hello");
+        var current = await app.Send("hello", version: "2");
+        var problem = await Json(current);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, legacy.StatusCode);
+        Assert.Equal("5", legacy.Headers.RetryAfter?.ToString());
+        Assert.False((await Json(legacy)).TryGetProperty("failureCategory", out _));
+        Assert.Equal("conversation.busy", problem.GetProperty("code").GetString());
+        Assert.Equal("rateLimited", problem.GetProperty("failureCategory").GetString());
+        Assert.Equal(42, problem.GetProperty("retryAfterSeconds").GetInt32());
+        Assert.Equal("42", current.Headers.RetryAfter?.ToString());
+        Assert.DoesNotContain("429", problem.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StreamCarriesRealStagesAndTheSameValidatedResultAsJson()
+    {
+        await using var app = new Fixture(streaming: true);
+
+        var json = await Json(await app.Send("What is published?", version: "2"));
+        var response = await app.Send("What is published?", version: "2", accept: EventStream);
+        var frames = await Frames(response);
+
+        Assert.Equal(EventStream, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal(["progress", "progress", "progress", "result"], frames.Select(frame => frame.Name));
+        Assert.Equal([1, 2, 3, 4], frames.Select(frame => frame.Data.GetProperty("sequence").GetInt32()));
+        Assert.Equal(["retrieving", "generating", "validating"],
+            frames.Take(3).Select(frame => frame.Data.GetProperty("stage").GetString()));
+        var streamed = frames[3].Data.GetProperty("response");
+        Assert.Equal(Names(json), Names(streamed));
+        foreach (var name in new[] { "outcome", "answer", "sources", "events", "sourceGroups" })
+        {
+            Assert.True(JsonElement.DeepEquals(json.GetProperty(name), streamed.GetProperty(name)), name);
+        }
+    }
+
+    [Fact]
+    public async Task StreamingIsRejectedBeforeAdmissionUnlessItIsAdvertised()
+    {
+        await using var app = new Fixture();
+
+        var status = await Json(await app.Client.SendAsync(
+            app.Request(HttpMethod.Get, "/api/conversations/status", version: "2")));
+        var rejected = await app.Send("hello", version: "2", accept: EventStream);
+        var legacy = await app.Send("hello", accept: EventStream);
+
+        Assert.False(status.GetProperty("streamingAvailable").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotAcceptable, rejected.StatusCode);
+        Assert.Equal("application/json", legacy.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(1, app.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task FailuresBeforeAnyWorkStayHttpProblemsAndLaterOnesAreOneTerminalFrame()
+    {
+        await using var app = new Fixture(streaming: true,
+            behavior: (_, _) => throw new HttpRequestException("vendor secret body"));
+
+        var expired = await app.Send("hello", Guid.NewGuid(), version: "2", accept: EventStream);
+        var failed = await app.Send("hello", version: "2", accept: EventStream);
+        var frames = await Frames(failed);
+
+        Assert.Equal(HttpStatusCode.NotFound, expired.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+        Assert.Equal(["progress", "progress", "failure"], frames.Select(frame => frame.Name));
+        Assert.Equal(["sequence", "type", "title", "status", "code", "failureCategory"], Names(frames[2].Data));
+        Assert.Equal("unavailable", frames[2].Data.GetProperty("failureCategory").GetString());
+        Assert.DoesNotContain("vendor", frames[2].Data.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(1, app.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task DisconnectedStreamCancelsTheWorkAndReleasesAdmission()
+    {
+        var cancelled = new TaskCompletionSource();
+        await using var app = new Fixture(streaming: true, maximumConcurrent: 1, behavior: async (_, token) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                cancelled.SetResult();
+            }
+
+            return LanguageModelResult.Failed(AiProviderFailureKind.Unavailable);
+        });
+        var request = app.Request(HttpMethod.Post, "/api/conversations/messages",
+            JsonContent.Create(new { requestId = Guid.NewGuid(), locale = "en", message = "slow" }), version: "2");
+        request.Headers.Accept.ParseAdd(EventStream);
+
+        using (var response = await app.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            await ConversationSessionStoreTests.WaitUntilAsync(() => app.Provider.Calls == 1);
+        }
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var admission = app.Services.GetRequiredService<ConversationAdmission>();
+        await ConversationSessionStoreTests.WaitUntilAsync(() => admission.Available == 1);
+    }
+
+    private static async Task<(string Name, JsonElement Data)[]> Frames(HttpResponseMessage response) =>
+        [.. (await response.Content.ReadAsStringAsync()).Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
+            .Select(frame => frame.Split('\n'))
+            .Select(lines => (lines[0]["event: ".Length..], JsonDocument.Parse(lines[1]["data: ".Length..]).RootElement))];
+
     private static string[] Names(JsonElement element) =>
         [.. element.EnumerateObject().Select(property => property.Name)];
 
@@ -355,6 +471,7 @@ public sealed class ConversationEndpointTests
             Func<LanguageModelRequest, CancellationToken, Task<LanguageModelResult>>? behavior = null,
             int maximumConcurrent = 5,
             int timeoutSeconds = 20,
+            bool streaming = false,
             int peerLimit = 10,
             int globalLimit = 60)
         {
@@ -371,6 +488,7 @@ public sealed class ConversationEndpointTests
                 {
                     var values = new Dictionary<string, string?>();
                     values["Conversation:Enabled"] = "true";
+                    values["Conversation:StreamingEnabled"] = streaming.ToString();
                     values["ConversationProxy:SharedToken"] = Token;
                     values["Conversation:MaximumConcurrentConversations"] = maximumConcurrent.ToString();
                     values["Conversation:RequestTimeoutSeconds"] = timeoutSeconds.ToString();
@@ -429,9 +547,18 @@ public sealed class ConversationEndpointTests
             Guid? conversationId = null,
             string locale = "en",
             string? peer = Peer,
-            string? version = null) =>
-            Client.SendAsync(Request(HttpMethod.Post, "/api/conversations/messages",
-                JsonContent.Create(new { requestId = Guid.NewGuid(), conversationId, locale, message }), peer, version));
+            string? version = null,
+            string? accept = null)
+        {
+            var request = Request(HttpMethod.Post, "/api/conversations/messages",
+                JsonContent.Create(new { requestId = Guid.NewGuid(), conversationId, locale, message }), peer, version);
+            if (accept is not null)
+            {
+                request.Headers.Accept.ParseAdd(accept);
+            }
+
+            return Client.SendAsync(request);
+        }
 
         public async ValueTask DisposeAsync()
         {

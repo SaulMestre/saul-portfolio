@@ -29,17 +29,29 @@ export const conversationFailures = [
   "timeout",
 ] as const;
 
+export const conversationFailureCategories = [
+  "rateLimited",
+  "unavailable",
+  "timeout",
+  "configuration",
+  "invalidRequest",
+] as const;
+export const conversationStages = ["retrieving", "generating", "validating"] as const;
+
 export const maximumMessageLength = 1000;
 const maximumAnswerLength = 4000;
 const maximumSources = 10;
 const maximumEvents = 10;
 const maximumUrlLength = 2048;
+const maximumRetryHintSeconds = 300;
 const maximumPresentations = 2;
 const maximumPresentedProjects = 5;
 const maximumPresentationBytes = 32 * 1024;
 
 export type ConversationOutcome = (typeof conversationOutcomes)[number];
 export type ConversationFailure = (typeof conversationFailures)[number];
+export type ConversationFailureCategory = (typeof conversationFailureCategories)[number];
+export type ConversationStage = (typeof conversationStages)[number];
 
 export const conversationRequestSchema = z.strictObject({
   requestId: z.guid(),
@@ -202,6 +214,18 @@ export function conversationFailureFromProblem(problem: unknown): ConversationFa
     if (failure) return failure;
   }
   return null;
+}
+
+const failureDetailsSchema = z.object({
+  failureCategory: z.enum(conversationFailureCategories).optional().catch(undefined),
+  retryAfterSeconds: z.int().min(1).max(maximumRetryHintSeconds).optional().catch(undefined),
+});
+
+export type ConversationFailureDetails = z.infer<typeof failureDetailsSchema>;
+
+/** Reads the optional version 2 members of a problem; anything unexpected is treated as absent. */
+export function conversationFailureDetails(problem: unknown): ConversationFailureDetails {
+  return failureDetailsSchema.safeParse(problem).data ?? {};
 }
 
 const unsafeUrlCharacters = /[\s\u0000-\u001f\u007f\\]/u;

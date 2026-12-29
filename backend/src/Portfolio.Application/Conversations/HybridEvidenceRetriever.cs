@@ -14,7 +14,7 @@ public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, I
         var embedding = await generator.EmbedAsync([query.SearchText], EmbeddingPurpose.Query, cancellationToken);
         if (!embedding.Succeeded)
         {
-            diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!.Kind);
+            diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!);
             return exact;
         }
 

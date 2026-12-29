@@ -115,6 +115,20 @@ public sealed record ConversationResponse(
 
     /// <summary>Not part of the version 1 wire contract, which reports insufficient knowledge instead.</summary>
     public ConversationClarification? Clarification { get; init; }
+
+    /// <summary>Not part of the version 1 wire contract. Set only for failures of this request.</summary>
+    public ConversationFailureCategory? FailureCategory { get; init; }
+
+    public int? RetryAfterSeconds { get; init; }
+}
+
+public enum ConversationFailureCategory
+{
+    RateLimited,
+    Unavailable,
+    Timeout,
+    Configuration,
+    InvalidRequest
 }
 
 public enum ConversationClarification

@@ -60,8 +60,9 @@ public sealed class LanguageModelResult
         IReadOnlyList<LanguageModelPresentation>? presentations = null) =>
         new() { Kind = kind, Answer = answer, SourceIds = sourceIds, Usage = usage, Presentations = presentations ?? [] };
 
-    public static LanguageModelResult Failed(AiProviderFailureKind kind) =>
-        new() { Failure = new AiProviderFailure(kind) };
+    public static LanguageModelResult Failed(AiProviderFailureKind kind) => Failed(new AiProviderFailure(kind));
+
+    public static LanguageModelResult Failed(AiProviderFailure failure) => new() { Failure = failure };
 }
 
 public interface ILanguageModelProvider
