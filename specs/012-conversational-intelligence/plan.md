@@ -1,7 +1,7 @@
 # Implementation Plan: Conversational Intelligence & Experience
 
 **Branch**: `012-conversational-intelligence` | **Date**: 2026-12-29 | **Spec**: [spec.md](spec.md)
-**Status**: Approved by the owner on 2026-12-29 (specification, plan, tasks and evaluation targets). Implementation authorized for T001-T016, with a review stop at T016.
+**Status**: Approved by the owner on 2026-12-29; implementation merged in PR #52. T052 external host/model/ingress verification remains separately gated.
 
 ## Summary
 
@@ -21,7 +21,7 @@ Extend Feature 010 with context-aware published retrieval and provenance; introd
 
 ## Constitution Check
 
-*GATE: Pre-research and post-design review; implementation approval remains outstanding.*
+*GATE: Pre-research and post-design review; implementation was approved by the owner and merged after required CI passed.*
 
 | Principle | Design result |
 |---|---|

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `012-conversational-intelligence`  
 **Created**: 2026-12-29  
-**Status**: Approved by the owner on 2026-12-29; all user stories implemented; CI, real-host verification and owner review pending.  
+**Status**: Approved by the owner on 2026-12-29; all user stories implemented and merged in PR #52. Required CI passed on the PR and merge commit; external real-host/model/ingress verification remains pending.
 **Input**: Improve the portfolio chat into a reliable, contextual assistant; share knowledge, contracts and React presentation with MCP wherever meaningful; support inline cards and a detail panel.
 
 ## User Scenarios & Testing *(mandatory)*

@@ -1,23 +1,18 @@
-# Quickstart (implementation handoff)
+# Quickstart and implementation verification
 
-1. Review and approve spec, plan, contracts, evaluation and tasks. No implementation has started. Checkout `012-conversational-intelligence` in the local repository. Set the local ignored Spec Kit feature pointer (PowerShell):
-   ```powershell
-   git fetch origin
-   git switch --track origin/012-conversational-intelligence
-   Set-Content .specify/feature.json '{"feature_directory":"specs/012-conversational-intelligence"}'
-   python .specify/scripts/python/check_prerequisites.py --json --require-spec --require-tasks --include-tasks
-   ```
-   If branch already exists locally, use `git switch 012-conversational-intelligence`. Keep local feature pointer out of Git.
-2. Run `/speckit.analyze` if local workflow requires it, review results and confirm owner approval; then run `/speckit.implement` in VS Code. Execute tests first for each task group; don't mark tasks complete until verified.
-3. Follow existing development instructions and workflows; run backend restore/build/test and coverage, frontend locked dependencies, format/lint/typecheck/test/build and Playwright where configured, and the Spec Kit verifier. Use existing repo commands rather than adding packages or secrets. No provider/remote setup required for deterministic tests.
-4. Validate stories: synthetic project -> follow-up -> explicit switch -> more than six turns -> reference older topic -> reset; inspect source groups; desktop inline and panel + narrow keyboard flow; invalid view text fallback; MCP read-only search/fetch, unchanged catalog and no-App fallback; fake 429/503/config/timeout, cancellation and duplicate retry; old/new JSON and optional stream parity.
-5. Record baseline/candidate benchmark, coverage metrics, actual test commands and failures in PR. For real host/provider/ingress smoke, obtain separate owner approval; use synthetic public material only. Never log or commit actual visitor messages, API keys, DB URLs, raw provider payloads or private prompts. No merge or deploy automatically.
+## Implementation status
+
+The owner-approved Feature 012 implementation was merged in PR #52 on 2026-12-29. Required CI passed on both the PR head (`f64ccb9d8af820508d1b6444b00134e94a67121f`) and merge commit `b2f9546adb6e7b76949a773d7a9af8a80bc8cb86`. This records code and CI status, not a deployment.
+
+## Validation scenarios
+
+Use synthetic published projects to validate: initial project question -> contextual follow-up -> explicit topic switch -> reference to a topic older than six turns -> reset; inspect source groups; desktop inline view and detail panel plus narrow keyboard flow; invalid view text fallback; MCP read-only search/fetch and no-App fallback; fake 429/503/configuration/timeout, cancellation and duplicate retry; old/new JSON and optional stream parity.
 
 ## MCP verification status
 
-- Protocol-level tests cover the four read-only tools, invalid arguments, withdrawal, missing or failing knowledge and operation without a language model.
-- `search_knowledge` and `fetch_knowledge` return the same facts as text and structured content. They have no application view, so a host without MCP Apps loses nothing.
-- **Not verified**: calls to the new tools from a real ChatGPT or Claude client. This needs separate owner permission (T052). Compatibility must not be claimed until host, version and date are recorded here.
+- CI protocol tests cover the four read-only tools, invalid arguments, withdrawal, missing or failing knowledge and operation without a language model.
+- The pinned MCP Apps reference host rendered the project App successfully in CI. The preview-container smoke also verified tool discovery, `list_projects`, matching HTTP/structured output and resource loading.
+- **Not verified**: calling the new knowledge tools from a real ChatGPT or Claude client, using a real model, or streaming through the deployed ingress. T052 remains open; streaming stays disabled by default and no external-host compatibility claim is made.
 - When semantic search is configured, each `search_knowledge` call uses one embedding request from the same provider quota as the website. If embeddings fail, both channels fall back to lexical search.
 
 ## Local verification record (2026-12-29, Windows)
@@ -29,13 +24,33 @@
 | `npx playwright test` | Passed, 63 tests, including the detail panel at 1440 and 320 px with accessibility scans |
 | Playwright performance and development configurations | Passed, 1 and 2 tests |
 | `dotnet build backend/Portfolio.slnx --configuration Release` | Passed without warnings |
-| `dotnet test backend/Portfolio.slnx` | 419 passed; 28 failed because they need the isolated PostgreSQL database |
+| `dotnet test backend/Portfolio.slnx` | 419 passed; 28 require the isolated PostgreSQL database and were unavailable locally |
 | Event stream through a production Next.js server and a synthetic backend | Stages arrived one by one; a disconnect closed the backend request |
 
-Pending in CI: the PostgreSQL suite, the backend coverage floor (78% locally without those 28 tests) and the reference MCP host check.
+## Required CI verification
+
+All jobs passed on PR #52 and again on merge commit `b2f9546adb6e7b76949a773d7a9af8a80bc8cb86` (Engineering checks run 187, plus secret scanning).
+
+| Command/check | Result |
+|---|---|
+| `npm run format:check` | Passed with the locked formatter |
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:coverage` | Passed; frontend coverage thresholds met |
+| `npm run build` and `npm run build:mcp` | Passed |
+| `npm run test:e2e` | Passed |
+| `npx playwright test --config playwright.performance.config.ts` and `npx playwright test --config playwright.dev.config.ts` | Passed |
+| `dotnet restore backend/Portfolio.slnx --locked-mode` | Passed |
+| `dotnet build backend/Portfolio.slnx --no-restore --configuration Release` | Passed |
+| `bash scripts/verify_knowledge_database.sh -- dotnet test backend/Portfolio.slnx --no-build --configuration Release --collect "Code Coverage;Format=Cobertura" --settings backend/coverage.runsettings --results-directory "${{ runner.temp }}/backend-coverage"` | Passed; complete PostgreSQL-backed suite and backend coverage gate met |
+| `dotnet publish backend/src/Portfolio.Api/Portfolio.Api.csproj --no-restore --configuration Release --output "$RUNNER_TEMP/portfolio-publish"` | Passed |
+| Pinned MCP Apps reference-host verification and preview-container MCP smoke | Passed |
+| Spec Kit verification, dependency audits, secret scanning and quality-gate checks | Passed |
+
+The local PostgreSQL-dependent tests and coverage limitation were resolved by the isolated database in CI; the local result above is retained for transparency.
 
 ### Before enabling streaming
 
 1. Deploy with `Conversation:StreamingEnabled` unset. The chat uses JSON.
-2. With owner permission, enable it on a preview and send a synthetic question.
+2. With separate owner permission, enable it on a preview and send a synthetic question.
 3. Confirm that the three progress events arrive at different times. If they arrive together, the ingress buffers them: disable the setting and record it here.
