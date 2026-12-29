@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Portfolio.Api.Conversations;
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
@@ -31,6 +32,8 @@ public sealed class ConversationEndpointTests
         Assert.False((await Json(status)).GetProperty("available").GetBoolean());
         Assert.Equal(HttpStatusCode.ServiceUnavailable, send.StatusCode);
         Assert.Equal("conversation.unavailable", (await Json(send)).GetProperty("code").GetString());
+        Assert.Contains(ConversationAvailability.LanguageModelReasonCode,
+            Assert.Single(app.FailureLogger.Messages), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,6 +229,24 @@ public sealed class ConversationEndpointTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.DoesNotContain("sk-live", body, StringComparison.Ordinal);
         Assert.DoesNotContain("vendor", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("LanguageModel", body, StringComparison.Ordinal);
+        Assert.Contains("LanguageModel", Assert.Single(app.FailureLogger.Messages), StringComparison.Ordinal);
+        Assert.Contains("Unavailable", app.FailureLogger.Messages[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("sk-live", app.FailureLogger.Messages[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MissingPeerIsDiagnosedWithoutExposingTheReasonPublicly()
+    {
+        await using var app = new Fixture();
+
+        var response = await app.Send("hello", peer: null);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.DoesNotContain("peer_metadata_missing", body, StringComparison.Ordinal);
+        Assert.Contains("peer_metadata_missing", Assert.Single(app.FailureLogger.Messages),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -244,6 +265,22 @@ public sealed class ConversationEndpointTests
 
     private static async Task<JsonElement> Json(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+
+    private sealed class RecordingFailureLogger : ILogger<ConversationFailureLogger>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Assert.Null(exception);
+            Messages.Add(formatter(state, exception));
+        }
+    }
 
     private sealed class Fixture : IAsyncDisposable
     {
@@ -287,6 +324,7 @@ public sealed class ConversationEndpointTests
                 });
                 builder.ConfigureTestServices(services =>
                 {
+                    services.AddSingleton<ILogger<ConversationFailureLogger>>(FailureLogger);
                     if (registerTestProvider)
                     {
                         services.AddSingleton<ILanguageModelProviderFactory>(
@@ -299,6 +337,8 @@ public sealed class ConversationEndpointTests
         }
 
         public DeterministicLanguageModelProvider Provider { get; }
+
+        public RecordingFailureLogger FailureLogger { get; } = new();
 
         public HttpClient Client { get; }
 

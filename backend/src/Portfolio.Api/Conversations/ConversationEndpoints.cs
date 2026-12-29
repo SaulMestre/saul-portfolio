@@ -70,6 +70,7 @@ public static class ConversationEndpoints
     {
         if (!availability.IsAvailable || !context.Items.ContainsKey(PeerItemKey))
         {
+            services.GetRequiredService<ConversationFailureLogger>().Unavailable(availability);
             return Unavailable();
         }
 
@@ -118,6 +119,7 @@ public static class ConversationEndpoints
     {
         if (!availability.IsAvailable || !context.Items.ContainsKey(PeerItemKey))
         {
+            services.GetRequiredService<ConversationFailureLogger>().Unavailable(availability);
             return Unavailable();
         }
 

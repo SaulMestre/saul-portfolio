@@ -4,19 +4,22 @@ using Portfolio.Application.Knowledge;
 namespace Portfolio.Application.Conversations;
 
 public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, ISemanticPublishedKnowledgeReader semantic,
-    EmbeddingGenerator generator) : IEvidenceRetriever
+    EmbeddingGenerator generator, IConversationFailureDiagnostics? diagnostics = null) : IEvidenceRetriever
 {
     public async Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(string query, string locale, int limit,
         CancellationToken cancellationToken)
     {
-        var exact = await lexical.SearchAsync(query, locale, cancellationToken, limit);
+        var exact = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.LexicalSearch,
+            () => lexical.SearchAsync(query, locale, cancellationToken, limit));
         var embedding = await generator.EmbedAsync([query], EmbeddingPurpose.Query, cancellationToken);
         if (!embedding.Succeeded)
         {
+            diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!.Kind);
             return exact;
         }
 
-        var similar = await semantic.SearchAsync(embedding.Vectors[0], locale, limit, cancellationToken);
+        var similar = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.SemanticSearch,
+            () => semantic.SearchAsync(embedding.Vectors[0], locale, limit, cancellationToken));
         return Fuse(exact, similar, limit);
     }
 
