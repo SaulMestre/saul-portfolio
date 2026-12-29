@@ -1,0 +1,14 @@
+# Quickstart (implementation handoff)
+
+1. Review and approve spec, plan, contracts, evaluation and tasks. No implementation has started. Checkout `012-conversational-intelligence` in the local repository. Set the local ignored Spec Kit feature pointer (PowerShell):
+   ```powershell
+   git fetch origin
+   git switch --track origin/012-conversational-intelligence
+   Set-Content .specify/feature.json '{"feature_directory":"specs/012-conversational-intelligence"}'
+   python .specify/scripts/python/check_prerequisites.py --json --require-spec --require-tasks --include-tasks
+   ```
+   If branch already exists locally, use `git switch 012-conversational-intelligence`. Keep local feature pointer out of Git.
+2. Run `/speckit.analyze` if local workflow requires it, review results and confirm owner approval; then run `/speckit.implement` in VS Code. Execute tests first for each task group; don't mark tasks complete until verified.
+3. Follow existing development instructions and workflows; run backend restore/build/test and coverage, frontend locked dependencies, format/lint/typecheck/test/build and Playwright where configured, and the Spec Kit verifier. Use existing repo commands rather than adding packages or secrets. No provider/remote setup required for deterministic tests.
+4. Validate stories: synthetic project -> follow-up -> explicit switch -> more than six turns -> reference older topic -> reset; inspect source groups; desktop inline and panel + narrow keyboard flow; invalid view text fallback; MCP read-only search/fetch, unchanged catalog and no-App fallback; fake 429/503/config/timeout, cancellation and duplicate retry; old/new JSON and optional stream parity.
+5. Record baseline/candidate benchmark, coverage metrics, actual test commands and failures in PR. For real host/provider/ingress smoke, obtain separate owner approval; use synthetic public material only. Never log or commit actual visitor messages, API keys, DB URLs, raw provider payloads or private prompts. No merge or deploy automatically.
