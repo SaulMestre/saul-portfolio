@@ -160,11 +160,14 @@ public static class AdminAuthentication
     public static bool HasExpectedBackendOrigin(HttpRequest request, AdminOptions adminOptions)
     {
         var callback = new Uri(adminOptions.GitHub.CallbackUrl!, UriKind.Absolute);
-        var requestOrigin = $"{request.Scheme}://{request.Host}";
-        return string.Equals(
-            requestOrigin,
-            callback.GetLeftPart(UriPartial.Authority),
-            StringComparison.Ordinal);
+        // A default port can be explicit or implicit; non-default ports remain mandatory.
+        // Match only the canonical authority forms of the configured callback.
+        return string.Equals(request.Scheme, callback.Scheme, StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(request.Host.Value, callback.Authority, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(
+                    request.Host.Value,
+                    callback.GetComponents(UriComponents.HostAndPort, UriFormat.UriEscaped),
+                    StringComparison.OrdinalIgnoreCase));
     }
 
     private static Task AuditDeniedAccessAsync(HttpContext context, string outcome, int statusCode)
@@ -223,9 +226,7 @@ public static class AdminAuthentication
             }
 
             var callback = new Uri(adminOptions.GitHub.CallbackUrl!, UriKind.Absolute);
-            var requestOrigin = $"{context.Request.Scheme}://{context.Request.Host}";
-            var callbackOrigin = callback.GetLeftPart(UriPartial.Authority);
-            if (!string.Equals(requestOrigin, callbackOrigin, StringComparison.Ordinal) ||
+            if (!HasExpectedBackendOrigin(context.Request, adminOptions) ||
                 !string.Equals(context.Request.Path.Value, callback.AbsolutePath, StringComparison.Ordinal))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -40,10 +41,8 @@ public sealed class AdminProxySecurityTests
         valid.Headers.Add("Forwarded", "host=attacker.example;proto=http");
         using var validResponse = await client.SendAsync(valid);
         Assert.Equal(HttpStatusCode.OK, validResponse.StatusCode);
-        Assert.Contains(
-            "https://portfolio.example",
-            await validResponse.Content.ReadAsStringAsync(),
-            StringComparison.Ordinal);
+        using var body = JsonDocument.Parse(await validResponse.Content.ReadAsStringAsync());
+        Assert.Equal(options.FrontendOrigin, body.RootElement.GetProperty("origin").GetString());
 
         using var health = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.NoContent, health.StatusCode);

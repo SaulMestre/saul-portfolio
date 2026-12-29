@@ -40,19 +40,111 @@ public sealed class AdminEndpointTests
         Assert.False(string.IsNullOrWhiteSpace(query["code_challenge"].ToString()));
     }
 
-    [Fact]
-    public async Task LoginChallengeRejectsAnUnconfiguredHost()
+    [Theory]
+    [InlineData("attacker.example")]
+    [InlineData("127.0.0.1:5081")]
+    public async Task LoginChallengeRejectsAnUnconfiguredOrigin(string host)
     {
         await using var app = await StartTestApp();
         using var client = CreateClient(app);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/github?locale=es");
-        request.Headers.Host = "attacker.example";
+        request.Headers.Host = host;
 
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("invalid_request", body.RootElement.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData("attacker.example")]
+    [InlineData("127.0.0.1:5081")]
+    public async Task OAuthCallbackRejectsAnUnconfiguredOrigin(string host)
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/signin-github?code=synthetic-code&state=tampered");
+        request.Headers.Host = host;
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Theory]
+    [InlineData("https://portfolio.example", "es")]
+    [InlineData("https://portfolio.example:8443", "en")]
+    public async Task HostedOAuthAndMfaUseTheConfiguredPublicCallback(string origin, string locale)
+    {
+        var provider = new FakeGitHubHandler(revokeSuccessfully: true);
+        using var providerClient = new HttpClient(provider, disposeHandler: false);
+        await using var app = await StartTestApp(providerClient, hostedOrigin: origin);
+        using var client = CreateClient(app);
+        var options = app.Services.GetRequiredService<AdminOptions>();
+        client.DefaultRequestHeaders.Add(AdminProxySecurity.AuthenticationHeader, options.ProxySharedSecret);
+        client.DefaultRequestHeaders.Add(AdminProxySecurity.ExternalOriginHeader, origin);
+
+        using var challenge = await client.GetAsync($"/api/admin/auth/github?locale={locale}");
+
+        Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
+        var authorizationUrl = Assert.IsType<Uri>(challenge.Headers.Location);
+        Assert.Equal("https://github.com/login/oauth/authorize", authorizationUrl.GetLeftPart(UriPartial.Path));
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorizationUrl.Query);
+        Assert.Equal($"{origin}/signin-github", query["redirect_uri"].ToString());
+        Assert.Equal("S256", query["code_challenge_method"].ToString());
+        Assert.False(string.IsNullOrWhiteSpace(query["state"].ToString()));
+        Assert.Contains(
+            challenge.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith(".AspNetCore.Correlation.", StringComparison.Ordinal) &&
+                value.Contains("; secure", StringComparison.OrdinalIgnoreCase));
+
+        using var callback = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/signin-github?code=synthetic-code&state={Uri.EscapeDataString(query["state"].ToString())}");
+        callback.Headers.Add("Cookie", GetOAuthCookies(challenge));
+        using var response = await client.SendAsync(callback);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal($"{origin}/{locale}/admin/mfa", response.Headers.Location?.ToString());
+        Assert.Equal($"{origin}/signin-github", provider.RedirectUri);
+        Assert.False(string.IsNullOrWhiteSpace(provider.CodeVerifier));
+        Assert.True(provider.RevocationAttempted);
+        Assert.Empty(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+        Assert.Contains(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("portfolio.admin.mfa=", StringComparison.Ordinal) &&
+                value.Contains("; secure", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(
+            response.Headers.GetValues("Set-Cookie"),
+            value => value.StartsWith("portfolio.admin.session=", StringComparison.Ordinal));
+
+        var pendingCookie = GetCookie(response, "portfolio.admin.mfa");
+        using var mfaChallenge = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/mfa/challenge");
+        mfaChallenge.Headers.Add("Cookie", pendingCookie);
+        using var mfaChallengeResponse = await client.SendAsync(mfaChallenge);
+        Assert.Equal(HttpStatusCode.OK, mfaChallengeResponse.StatusCode);
+        using var mfaBody = JsonDocument.Parse(await mfaChallengeResponse.Content.ReadAsStringAsync());
+        var requestToken = mfaBody.RootElement.GetProperty("requestToken").GetString();
+        var antiforgeryCookie = GetCookieByPrefix(mfaChallengeResponse, ".AspNetCore.Antiforgery");
+        var code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(SyntheticMfaOptions().Secret!))
+            .ComputeTotp(DateTime.UtcNow);
+        using var verify = new HttpRequestMessage(HttpMethod.Post, "/api/admin/auth/mfa/verify")
+        {
+            Content = JsonContent.Create(new { code })
+        };
+        verify.Headers.Add("Cookie", $"{pendingCookie}; {antiforgeryCookie}");
+        verify.Headers.Add("Origin", origin);
+        verify.Headers.Add(AdminRequestSecurity.AntiforgeryHeaderName, requestToken);
+        using var verified = await client.SendAsync(verify);
+
+        Assert.Equal(HttpStatusCode.NoContent, verified.StatusCode);
+        Assert.Single(app.Services.GetRequiredService<FakeAdminTicketStore>().SessionKeys);
+        using var session = new HttpRequestMessage(HttpMethod.Get, "/api/admin/auth/session");
+        session.Headers.Add("Cookie", GetCookie(verified, "portfolio.admin.session"));
+        using var sessionResponse = await client.SendAsync(session);
+        Assert.Equal(HttpStatusCode.OK, sessionResponse.StatusCode);
     }
 
     [Fact]
@@ -383,9 +475,22 @@ public sealed class AdminEndpointTests
     }
 
     private static async Task<WebApplication> StartTestApp(
-        HttpClient? providerClient = null, int configuredVersion = 1)
+        HttpClient? providerClient = null,
+        int configuredVersion = 1,
+        string? hostedOrigin = null)
     {
         var originalOptions = CreateAdminOptions();
+        if (hostedOrigin is not null)
+        {
+            originalOptions = originalOptions with
+            {
+                HostedMode = true,
+                FrontendOrigin = hostedOrigin,
+                GitHub = originalOptions.GitHub with { CallbackUrl = $"{hostedOrigin}/signin-github" },
+                ProxySharedSecret = "synthetic-proxy-secret-32-characters"
+            };
+        }
+
         var options = originalOptions with
         {
             Mfa = originalOptions.Mfa with { CredentialVersion = configuredVersion }
@@ -418,6 +523,7 @@ public sealed class AdminEndpointTests
 
         var app = builder.Build();
         app.UseRouting();
+        app.UseAdminProxySecurity(options, availability);
         app.UseCallbackOriginValidation(options, availability);
         app.UseAuthentication();
         app.UseAdminCookieAuthentication(availability);
@@ -554,6 +660,7 @@ public sealed class AdminEndpointTests
         bool rejectPkceVerifier = false) : HttpMessageHandler
     {
         public string? CodeVerifier { get; private set; }
+        public string? RedirectUri { get; private set; }
         public bool RevocationAttempted { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
@@ -565,6 +672,7 @@ public sealed class AdminEndpointTests
                 var form = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(
                     $"?{await request.Content!.ReadAsStringAsync(cancellationToken)}");
                 CodeVerifier = form["code_verifier"].ToString();
+                RedirectUri = form["redirect_uri"].ToString();
                 if (rejectPkceVerifier)
                 {
                     return new HttpResponseMessage(HttpStatusCode.BadRequest)
