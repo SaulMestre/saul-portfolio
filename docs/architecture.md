@@ -101,7 +101,7 @@ transport, not a second application core or a replacement for the web chat.
 - Provide useful structured/text results independently of embedded UI.
   Unsupported hosts and unavailable assistants must not prevent public browsing.
 - Prefer the existing ASP.NET Core host for MCP transport. The selected
-  SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes two read-only tools and the embedded HTML resource. A free Render HTTPS preview is live, and direct ChatGPT tool calls plus owner acceptance are recorded in feature 005. Claude is deferred; public release remains separate. Additional runtime services require an ADR.
+  SDK and UI packaging use ModelContextProtocol.AspNetCore 2.4.0, ext-apps 2.0.4, client 2.4.0 and Vite 8.3.8 with singlefile 2.3.4. The /mcp endpoint exposes four read-only tools and the embedded HTML resource. `list_projects` and `get_project_details` read the catalog; `search_knowledge` and `fetch_knowledge` read published passages through the retrieval shared with the web assistant and report `unavailable` when no published reader is configured. A free Render HTTPS preview is live, and direct ChatGPT tool calls plus owner acceptance are recorded in feature 005. Claude is deferred; public release remains separate. Additional runtime services require an ADR.
 - Public MCP access is separate from administration and private chat state.
   Validate publication status, schemas, payload sizes, resource policies,
   rate limits and safe links on the appropriate server/host boundaries. Explicit configured browser origins can use CORS only for the MCP route, without credentials or wildcard origins. Defaults allow local host names and no cross-origin browsers.
@@ -168,3 +168,13 @@ validate the actual builds and tests before application changes are merged.
 ## Conversational assistant (feature 010)
 
 The assistant is disabled by default. The Application layer owns provider-neutral ports (`ILanguageModelProvider`, `IEmbeddingProvider`), their request/result/failure/usage contracts, `AiProviderSelector`, `ConversationService`, session abstractions and `IEvidenceRetriever` (lexical today; semantic retrieval, feature 006 T009, remains pending). Infrastructure holds the in-memory session store; concrete provider adapters will be Infrastructure classes registered in the composition root. No adapter exists yet, so production reports `available: false`. Providers and models are selected by `Conversation:LanguageModel:*` and `Conversation:Embeddings:*`, independently. The Next.js app exposes same-origin proxy routes that authenticate to the API with a server-only bearer token. See `specs/010-web-conversational-assistant/` and `docs/security/chat-threat-model.md`.
+
+## Conversational intelligence and shared presentation (feature 012)
+
+Decisions and alternatives are recorded in [ADR 012](adr/012-conversational-intelligence.md).
+
+- **Context**: `ConversationQuestion` reads a question deterministically in Spanish and English. `ConversationFocusResolver` combines it with recent validated subjects and the bounded `ConversationOutline`, and produces a `ContextualQuery` for `IEvidenceRetriever`. Both published readers return document and revision identifiers.
+- **Version 2 contract**: the opt-in `X-Portfolio-Conversation-Version: 2` header adds source groups, project views, subject clarification, failure categories and bounded retry hints. Requests without it receive the unchanged feature 010 contract. The Next.js proxy forwards only the supported version and validates each extension separately.
+- **Project views**: `ConversationPresentationResolver` accepts only allowlisted kinds and identifiers and hydrates them from `ProjectQueries`. The React components in `frontend/src/features/projects` are shared by the chat and the MCP view; each host injects its own detail loading. The website reads one project through the same-origin `/api/projects/{id}` route, which checks publication on every request.
+- **Progress and failures**: `ConversationEventStream` sends stages that started and one terminal frame. The proxy validates and rewrites every frame. Each accepted request makes at most one generation attempt, and retries are manual.
+- **Metrics**: outcome, locale, stage duration and aggregate token counts only.

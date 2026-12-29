@@ -16,3 +16,26 @@ Design-only review of specification, plan, contracts and tasks against repositor
 Resolution of potential conflicts: v1 wire compatibility is explicit negotiation, not a silently extended strict decoder. MCP host generation is independent; only shared retrieval/presentation reused. The six-turn window is supplemented by a bounded deterministic rolling outline, not another model call or historical factual evidence. Progress does not expose unvalidated tokens or reasoning; manual retry retains prior no-auto-retry policy. Duplicate citations use document/revision IDs, not titles. No schema or permission change assumed; T003 is a blocking review gate. No production config, migration, paid calls or host claims. Tests precede implementation per constitution. Targets are proposed and unmeasured.
 
 Remaining gates: owner approves design, confirms benchmark expectations, implementation and actual checks, compatible host/ingress validation only if explicitly authorized. All implementation tasks are unchecked. No constitution exception requested.
+
+## Implementation review (2026-12-29)
+
+An independent review of the implementation reported six defects. All were reproduced or confirmed in code and fixed with regression tests:
+
+| Severity | Finding | Resolution |
+|---|---|---|
+| High | Questions about the owner stayed attached to the last project | A pronoun is a reference only when the question offers no antecedent of its own |
+| High | Some first questions asked for clarification instead of searching | Broad questions are searched as written |
+| Medium | "Professional" counted as the name of the catalog project | Generic words never identify a subject, and a leading title word alone is not enough in broad questions |
+| Medium | A slow embedding discarded lexical results in MCP searches | The embedding wait is limited to three seconds on that path |
+| Medium | A provider 408 or 504 changed the version 1 status | The original outcome is kept; only the version 2 category changes |
+| Medium | The detail panel lost keyboard focus on retry or when switching project | Every explicit opening moves focus to the panel |
+
+| Area | Result |
+|---|---|
+| Security and privacy | No secrets or real conversations. Published data only. No provider text in responses or logs. Threat model updated. |
+| Compatibility | Without the version header, shape, statuses and waits are covered by tests. Existing MCP tools are unchanged. |
+| Accessibility and localization | Keyboard, focus and automated scans at two widths; all new copy in Spanish and English. No manual screen reader review was done. |
+| Limits | One generation attempt per request; existing evidence, rate and time limits unchanged. |
+| Rollback | Revert the feature commits. No migration, dependency or required setting was added. |
+
+Open: PostgreSQL and coverage results from CI (T009, T049), a real MCP host, model and ingress (T052, needs owner permission) and owner review (T053).

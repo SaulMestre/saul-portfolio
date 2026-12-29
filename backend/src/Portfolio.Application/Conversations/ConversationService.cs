@@ -10,9 +10,13 @@ public sealed class ConversationService(
     ConversationAdmission admission,
     ConversationRuntimeOptions options,
     TimeProvider clock,
-    IConversationFailureDiagnostics? diagnostics = null)
+    IConversationFailureDiagnostics? diagnostics = null,
+    ConversationPresentationResolver? presentations = null,
+    IConversationMetrics? metrics = null)
 {
-    public async Task<ConversationResponse> SendAsync(ConversationRequest request, CancellationToken cancellationToken)
+    /// <param name="onStage">Called synchronously when a stage starts. It must not block or throw.</param>
+    public async Task<ConversationResponse> SendAsync(
+        ConversationRequest request, CancellationToken cancellationToken, Action<ConversationStage>? onStage = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var message = NormalizeMessage(request);
@@ -38,7 +42,7 @@ public sealed class ConversationService(
                 return completed;
             }
 
-            var response = await RunAsync(request, session, message, cancellationToken);
+            var response = await RunAsync(request, session, message, onStage, cancellationToken);
             discard = created && !response.Outcome.IsAnswerOutcome();
             return discard ? response with { ConversationId = null } : response;
         }
@@ -49,7 +53,8 @@ public sealed class ConversationService(
     }
 
     private async Task<ConversationResponse> RunAsync(
-        ConversationRequest request, ConversationSession session, string message, CancellationToken cancellationToken)
+        ConversationRequest request, ConversationSession session, string message, Action<ConversationStage>? onStage,
+        CancellationToken cancellationToken)
     {
         using var lease = admission.TryAcquire();
         if (lease is null)
@@ -62,16 +67,20 @@ public sealed class ConversationService(
         timeout.CancelAfter(options.RequestTimeout);
         try
         {
-            var response = await GenerateAsync(request, session, message, timeout.Token);
+            var response = await GenerateAsync(new PendingTurn(request, session, message, onStage), timeout.Token);
             session.Touch(clock.GetUtcNow());
             return response;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            diagnostics?.Failure(ConversationFailureStage.Request, AiProviderFailureKind.Timeout);
-            return Failure(request, session.ConversationId, AssistantOutcome.Timeout);
+            diagnostics?.Failure(ConversationFailureStage.Request, new AiProviderFailure(AiProviderFailureKind.Timeout));
+            return Failure(request, session.ConversationId, AssistantOutcome.Timeout) with
+            {
+                FailureCategory = ConversationFailureCategory.Timeout
+            };
         }
     }
+
     public Task ResetAsync(Guid conversationId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -79,19 +88,33 @@ public sealed class ConversationService(
         return Task.CompletedTask;
     }
 
-    private async Task<ConversationResponse> GenerateAsync(
-        ConversationRequest request, ConversationSession session, string message, CancellationToken cancellationToken)
+    private async Task<ConversationResponse> GenerateAsync(PendingTurn turn, CancellationToken cancellationToken)
     {
+        var (request, session, message, _) = turn;
         if (ConversationPolicy.Evaluate(message) == PolicyDecision.Restricted)
         {
-            return Complete(request, session, message, AssistantOutcome.Restricted, null, [],
-                [new("scope", "restricted"), new("response", "completed")], recordTurns: false);
+            return Complete(turn, AssistantOutcome.Restricted,
+                [new("scope", "restricted"), new("response", "completed")], topics: null);
         }
 
-        IReadOnlyList<PublishedKnowledgeItem> evidence;
+        var question = ConversationQuestion.Read(message);
+        var focus = ConversationFocusResolver.Resolve(question, session.Turns, session.Outline);
+        if (focus.Kind == FocusKind.Clarify)
+        {
+            return Insufficient(turn, new TurnTopics(null, question.Facets), ConversationClarification.Subject);
+        }
+
+        FocusedEvidence evidence;
+        var started = Start(turn, ConversationStage.Retrieving);
         try
         {
-            evidence = await retriever.RetrieveAsync(message, request.Locale, ConversationLimits.EvidenceLimit, cancellationToken);
+            // A focused search looks deeper so that the subject's passages can be placed first.
+            var limit = focus.Kind == FocusKind.Focused
+                ? PublishedKnowledgeLimits.MaximumResultLimit
+                : ConversationLimits.EvidenceLimit;
+            var retrieved = await retriever.RetrieveAsync(
+                ConversationFocusResolver.ToQuery(focus, message, request.Locale), limit, cancellationToken);
+            evidence = ConversationFocusResolver.Select(question, focus, retrieved, ConversationLimits.EvidenceLimit);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -103,106 +126,158 @@ public sealed class ConversationService(
                 new ConversationEvent("knowledge", "unavailable"));
         }
 
-        if (evidence.Count == 0)
+        metrics?.StageCompleted(ConversationStage.Retrieving, clock.GetElapsedTime(started));
+        if (evidence.Items.Count == 0)
         {
-            return Complete(request, session, message, AssistantOutcome.InsufficientKnowledge, null, [],
-                [new("scope", "in_scope"), new("knowledge", "insufficient"), new("response", "completed")],
-                recordTurns: true);
+            return Insufficient(turn, Unanswered(question, evidence.Subjects));
         }
 
-        var turns = session.Turns
-            .Select(turn => new LanguageModelTurn(turn.Role == ConversationRole.Visitor, turn.Text))
-            .ToArray();
-        var providerRequest = new LanguageModelRequest(
-            ConversationPolicy.Instructions(request.Locale), request.Locale, turns, message,
-            evidence.Select(item => new LanguageModelEvidence(item.Id, item.Title, item.Text)).ToArray());
-        var result = await AiProviderGuard.GenerateAsync(languageModel, providerRequest, cancellationToken);
+        started = Start(turn, ConversationStage.Generating);
+        var result = await AiProviderGuard.GenerateAsync(
+            languageModel, CreateProviderRequest(turn, question, focus, evidence), cancellationToken);
+        metrics?.StageCompleted(ConversationStage.Generating, clock.GetElapsedTime(started));
         if (result.Succeeded)
         {
-            return Interpret(request, session, message, evidence, result);
+            metrics?.TokensUsed(result.Usage);
+            Start(turn, ConversationStage.Validating);
+            return Interpret(turn, question, evidence, result);
         }
 
-        var kind = result.Failure!.Kind;
-        diagnostics?.Failure(ConversationFailureStage.LanguageModel, kind);
-        return Failure(request, session.ConversationId, MapFailure(kind),
-            new ConversationEvent("response", "unavailable"));
+        var failure = result.Failure!;
+        diagnostics?.Failure(ConversationFailureStage.LanguageModel, failure);
+        return Failure(request, session.ConversationId, MapFailure(failure),
+            new ConversationEvent("response", "unavailable")) with
+        {
+            FailureCategory = Categorize(failure.Kind),
+            RetryAfterSeconds = failure.RetryAfterSeconds
+        };
+    }
+
+    private long Start(PendingTurn turn, ConversationStage stage)
+    {
+        turn.OnStage?.Invoke(stage);
+        return clock.GetTimestamp();
+    }
+
+    private LanguageModelRequest CreateProviderRequest(
+        PendingTurn turn, ConversationQuestion question, ConversationFocus focus, FocusedEvidence evidence)
+    {
+        var projects = presentations?.Eligible(question, turn.Request.Locale, evidence.Items)
+            .Select(project => new LanguageModelProject(project.Id, project.Title)).ToArray() ?? [];
+        var history = turn.Session.Turns
+            .Select(item => new LanguageModelTurn(item.Role == ConversationRole.Visitor, item.Text))
+            .ToArray();
+        return new LanguageModelRequest(
+            ConversationPolicy.Instructions(turn.Request.Locale, projects.Length > 0), turn.Request.Locale, history, turn.Message,
+            evidence.Items.Select(item => new LanguageModelEvidence(item.Id, item.Title, item.Text)).ToArray())
+        {
+            Focus = evidence.Items.Select(ConversationFocusResolver.SubjectOf)
+                .Where(subject => ConversationFocusResolver.Includes(evidence.Subjects, subject))
+                .Select(subject => subject.Title).Distinct(StringComparer.Ordinal).ToArray(),
+            Projects = projects,
+            Discussed = focus.Kind == FocusKind.Exploration ? turn.Session.Outline.ConfirmedBy(evidence.Items) : []
+        };
     }
 
     private ConversationResponse Interpret(
-        ConversationRequest request,
-        ConversationSession session,
-        string message,
-        IReadOnlyList<PublishedKnowledgeItem> evidence,
-        LanguageModelResult result)
+        PendingTurn turn, ConversationQuestion question, FocusedEvidence evidence, LanguageModelResult result)
     {
         switch (result.Kind)
         {
             case AssistantAnswerKind.OutOfScope:
-                return Complete(request, session, message, AssistantOutcome.OutOfScope, null, [],
-                    [new("scope", "out_of_scope"), new("response", "completed")], recordTurns: true);
+                return Complete(turn, AssistantOutcome.OutOfScope,
+                    [new("scope", "out_of_scope"), new("response", "completed")], new TurnTopics(null, question.Facets));
             case AssistantAnswerKind.InsufficientKnowledge:
-                return Complete(request, session, message, AssistantOutcome.InsufficientKnowledge, null, [],
-                    [new("scope", "in_scope"), new("knowledge", "insufficient"), new("response", "completed")],
-                    recordTurns: true);
+                return Insufficient(turn, Unanswered(question, evidence.Subjects));
             case AssistantAnswerKind.Supported:
                 break;
             default:
-                diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
-                return Failure(request, session.ConversationId, AssistantOutcome.Unavailable);
+                ReportInvalidAnswer();
+                return Failure(turn.Request, turn.Session.ConversationId, AssistantOutcome.Unavailable);
         }
 
         var answer = result.Answer.Trim();
         if (answer.Length == 0 || answer.Length > ConversationLimits.MaximumAnswerLength)
         {
-            diagnostics?.Failure(ConversationFailureStage.ResponseValidation, AiProviderFailureKind.InvalidResponse);
-            return Failure(request, session.ConversationId, AssistantOutcome.Unavailable,
+            ReportInvalidAnswer();
+            return Failure(turn.Request, turn.Session.ConversationId, AssistantOutcome.Unavailable,
                 new ConversationEvent("response", "unavailable"));
         }
 
-        var byId = evidence.ToDictionary(item => item.Id);
+        var byId = evidence.Items.ToDictionary(item => item.Id);
         var sourceIds = result.SourceIds.Distinct().ToArray();
         if (sourceIds.Length == 0 || sourceIds.Any(id => !byId.ContainsKey(id)))
         {
-            return Complete(request, session, message, AssistantOutcome.InsufficientKnowledge, null, [],
-                [new("scope", "in_scope"), new("knowledge", "insufficient"), new("response", "completed")],
-                recordTurns: true);
+            return Insufficient(turn, Unanswered(question, evidence.Subjects));
         }
 
-        var sources = sourceIds
-            .Select(id => new ConversationSource(id, byId[id].Title, byId[id].Locale, null))
-            .ToArray();
-        return Complete(request, session, message, AssistantOutcome.Supported, answer, sources,
+        var cited = sourceIds.Select(id => byId[id]).ToArray();
+        var subjects = ConversationFocusResolver.Answered(question, evidence, cited);
+        return Complete(turn, AssistantOutcome.Supported,
             [new("scope", "in_scope"), new("knowledge", "supported"), new("response", "completed")],
-            recordTurns: true);
+            new TurnTopics(subjects, question.FacetsAbout(subjects)), answer, cited,
+            views: presentations?.Resolve(question, turn.Request.Locale, cited, result.Presentations));
     }
+
+    private void ReportInvalidAnswer() => diagnostics?.Failure(
+        ConversationFailureStage.ResponseValidation, new AiProviderFailure(AiProviderFailureKind.InvalidResponse));
+
+    // An unanswered question about a new subject clears the focus so that a later "it" cannot revert to a stale one.
+    private static TurnTopics Unanswered(ConversationQuestion question, IReadOnlyList<KnowledgeSubject> focus) =>
+        new(focus.Count > 0 ? focus : question.HasUnrecognizedTopic ? [] : null, question.FacetsAbout(focus));
+
+    private static ConversationResponse Insufficient(
+        PendingTurn turn, TurnTopics topics, ConversationClarification? clarification = null) =>
+        Complete(turn, AssistantOutcome.InsufficientKnowledge,
+            [new("scope", "in_scope"), new("knowledge", "insufficient"), new("response", "completed")], topics,
+            clarification: clarification);
 
     private static ConversationResponse Complete(
-        ConversationRequest request,
-        ConversationSession session,
-        string message,
+        PendingTurn turn,
         AssistantOutcome outcome,
-        string? answer,
-        IReadOnlyList<ConversationSource> sources,
         IReadOnlyList<ConversationEvent> events,
-        bool recordTurns)
+        TurnTopics? topics,
+        string? answer = null,
+        IReadOnlyList<PublishedKnowledgeItem>? cited = null,
+        ConversationClarification? clarification = null,
+        IReadOnlyList<PresentationView>? views = null)
     {
-        var response = new ConversationResponse(session.ConversationId, request.RequestId, outcome, answer, sources, events);
-        session.Complete(response, message, answer, recordTurns);
+        var sources = (cited ?? []).Select(item => new ConversationSource(item.Id, item.Title, item.Locale, null)).ToArray();
+        var response = new ConversationResponse(
+            turn.Session.ConversationId, turn.Request.RequestId, outcome, answer, sources, events)
+        {
+            SourceGroups = ConversationSourceGrouping.Group(cited ?? []),
+            Clarification = clarification,
+            Presentations = views ?? []
+        };
+        turn.Session.Complete(response, turn.Message, answer, topics);
         return response;
     }
-
     private static ConversationResponse Failure(
         ConversationRequest request,
         Guid? conversationId,
         AssistantOutcome outcome,
         params ConversationEvent[] events) =>
-        new(conversationId, request.RequestId, outcome, null, [], events);
+        new(conversationId, request.RequestId, outcome, null, [], events)
+        {
+            FailureCategory = outcome == AssistantOutcome.Unavailable ? ConversationFailureCategory.Unavailable : null
+        };
 
-    private static AssistantOutcome MapFailure(AiProviderFailureKind kind) => kind switch
+    // A timeout reported by the provider keeps its original public outcome; only a local deadline is a timeout.
+    private static AssistantOutcome MapFailure(AiProviderFailure failure) => failure.Kind switch
     {
-        AiProviderFailureKind.Timeout => AssistantOutcome.Timeout,
+        AiProviderFailureKind.Timeout when failure.UpstreamStatus is null => AssistantOutcome.Timeout,
         AiProviderFailureKind.RateLimited => AssistantOutcome.Busy,
         _ => AssistantOutcome.Unavailable
+    };
+
+    private static ConversationFailureCategory Categorize(AiProviderFailureKind kind) => kind switch
+    {
+        AiProviderFailureKind.RateLimited => ConversationFailureCategory.RateLimited,
+        AiProviderFailureKind.Timeout => ConversationFailureCategory.Timeout,
+        AiProviderFailureKind.Misconfigured => ConversationFailureCategory.Configuration,
+        AiProviderFailureKind.InvalidRequest => ConversationFailureCategory.InvalidRequest,
+        _ => ConversationFailureCategory.Unavailable
     };
 
     private static string? NormalizeMessage(ConversationRequest request)
@@ -215,4 +290,7 @@ public sealed class ConversationService(
         var trimmed = request.Message.Trim();
         return trimmed.Length > ConversationLimits.MaximumMessageLength ? null : trimmed;
     }
+
+    private sealed record PendingTurn(
+        ConversationRequest Request, ConversationSession Session, string Message, Action<ConversationStage>? OnStage);
 }

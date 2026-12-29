@@ -1,10 +1,16 @@
 import { isIP } from "node:net";
 import {
+  conversationFailureDetails,
   conversationFailureFromProblem,
-  conversationResponseSchema,
   conversationStatusSchema,
-  type ConversationFailure,
+  conversationStatusV2Schema,
+  conversationVersionHeader,
+  parseConversationResponse,
+  type ConversationVersion,
 } from "../../../features/conversation/conversation-schema";
+import { conversationStreamType } from "../../../features/conversation/conversation-stream";
+import { problem } from "./conversation-problem";
+import { isTimeout, relayStream } from "./conversation-stream-relay";
 
 const maximumRequestBytes = 8 * 1024;
 const maximumResponseCharacters = 64 * 1024;
@@ -23,20 +29,6 @@ const reservedPeerHeaders = new Set([
   "content-type",
   "x-portfolio-conversation-peer",
 ]);
-
-type ProxyFailure = ConversationFailure | "forbidden";
-
-const problemStatus: Record<ProxyFailure, number> = {
-  invalid_request: 400,
-  message_too_large: 413,
-  session_expired: 404,
-  request_in_progress: 409,
-  rate_limited: 429,
-  busy: 503,
-  unavailable: 503,
-  timeout: 504,
-  forbidden: 403,
-};
 
 type Configuration = { backendOrigin: string; token: string; peer: string };
 
@@ -79,17 +71,6 @@ function isSameOrigin(request: Request): boolean {
     if (!(error instanceof TypeError)) throw error;
     return false;
   }
-}
-
-function problem(failure: ProxyFailure, retryAfter: string | null = null): Response {
-  const code = `conversation.${failure}`;
-  const status = problemStatus[failure];
-  const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": "no-store" });
-  if (retryAfter) headers.set("Retry-After", retryAfter);
-  return new Response(JSON.stringify({ type: code, title: code, status, code }), {
-    status,
-    headers,
-  });
 }
 
 function json(body: unknown): Response {
@@ -146,43 +127,60 @@ function isJson(bytes: ArrayBuffer): boolean {
 
 type Upstream = { problem: Response } | { problem: null; status: number; text: string };
 
+type BackendCall = {
+  version?: ConversationVersion;
+  body?: ArrayBuffer;
+  accept?: string;
+  signal?: AbortSignal;
+};
+
+function fetchBackend(
+  request: Request,
+  configuration: Configuration,
+  path: string,
+  method: "GET" | "POST" | "DELETE",
+  { version = 1, body, accept = "application/json", signal }: BackendCall,
+): Promise<Response> {
+  const headers = new Headers({
+    Accept: accept,
+    Authorization: `Bearer ${configuration.token}`,
+    "X-Portfolio-Conversation-Peer": configuration.peer,
+  });
+  if (version === 2) headers.set(conversationVersionHeader, "2");
+  if (body) headers.set("Content-Type", "application/json");
+
+  const signals = [request.signal, AbortSignal.timeout(upstreamTimeoutMilliseconds)];
+  return fetch(new URL(path, configuration.backendOrigin), {
+    method,
+    headers,
+    body,
+    cache: "no-store",
+    redirect: "manual",
+    signal: AbortSignal.any(signal ? [...signals, signal] : signals),
+  });
+}
+
 async function callBackend(
   request: Request,
   configuration: Configuration,
   path: string,
   method: "GET" | "POST" | "DELETE",
-  body?: ArrayBuffer,
+  call: BackendCall = {},
 ): Promise<Upstream> {
-  const headers = new Headers({
-    Accept: "application/json",
-    Authorization: `Bearer ${configuration.token}`,
-    "X-Portfolio-Conversation-Peer": configuration.peer,
-  });
-  if (body) headers.set("Content-Type", "application/json");
-
   try {
-    const response = await fetch(new URL(path, configuration.backendOrigin), {
-      method,
-      headers,
-      body,
-      cache: "no-store",
-      redirect: "manual",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(upstreamTimeoutMilliseconds)]),
-    });
-    const text = await response.text();
-    if (text.length > maximumResponseCharacters) return { problem: problem("unavailable") };
-    if (!response.ok) return { problem: mapUpstreamFailure(response, text) };
-    return { problem: null, status: response.status, text };
+    const response = await fetchBackend(request, configuration, path, method, call);
+    return await readUpstream(response, call.version ?? 1);
   } catch (error: unknown) {
-    const timedOut =
-      typeof error === "object" &&
-      error !== null &&
-      "name" in error &&
-      error.name === "TimeoutError";
-    return { problem: problem(timedOut ? "timeout" : "unavailable") };
+    return { problem: problem(isTimeout(error) ? "timeout" : "unavailable") };
   }
 }
 
+async function readUpstream(response: Response, version: ConversationVersion): Promise<Upstream> {
+  const text = await response.text();
+  if (text.length > maximumResponseCharacters) return { problem: problem("unavailable") };
+  if (!response.ok) return { problem: mapUpstreamFailure(response, text, version) };
+  return { problem: null, status: response.status, text };
+}
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -192,21 +190,40 @@ function parseJson(text: string): unknown {
   }
 }
 
-function mapUpstreamFailure(response: Response, text: string): Response {
-  const failure = conversationFailureFromProblem(parseJson(text)) ?? "unavailable";
+function mapUpstreamFailure(
+  response: Response,
+  text: string,
+  version: ConversationVersion,
+): Response {
+  const body = parseJson(text);
+  const failure = conversationFailureFromProblem(body) ?? "unavailable";
   const retryAfter = readRetryAfter(response);
   return problem(
     failure,
     failure === "busy" ? (retryAfter ?? String(defaultBusyRetrySeconds)) : retryAfter,
+    version === 2 ? conversationFailureDetails(body) : {},
   );
+}
+
+// Only the fixed supported value is ever forwarded.
+function readVersion(request: Request): ConversationVersion | null {
+  const value = request.headers.get(conversationVersionHeader);
+  if (value === null) return 1;
+  return value === "2" ? 2 : null;
 }
 
 export async function proxyStatus(request: Request): Promise<Response> {
   const configuration = readConfiguration(request);
-  if (!configuration) return json({ available: false });
-  const upstream = await callBackend(request, configuration, "/api/conversations/status", "GET");
+  const version = readVersion(request);
+  if (!configuration || version === null) return json({ available: false });
+  const upstream = await callBackend(request, configuration, "/api/conversations/status", "GET", {
+    version,
+  });
   if (upstream.problem) return json({ available: false });
-  const parsed = conversationStatusSchema.safeParse(parseJson(upstream.text));
+  const body = parseJson(upstream.text);
+  const current = version === 2 ? conversationStatusV2Schema.safeParse(body) : null;
+  if (current?.success) return json(current.data);
+  const parsed = conversationStatusSchema.safeParse(body);
   return json({ available: parsed.success && parsed.data.available });
 }
 
@@ -215,23 +232,48 @@ export async function proxyMessage(request: Request): Promise<Response> {
   const configuration = readConfiguration(request);
   if (!configuration) return problem("unavailable");
 
+  const version = readVersion(request);
+  if (version === null) return problem("invalid_request");
+
   const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const body = await readBoundedBody(request);
   if (body === null) return problem("message_too_large");
   if (contentType !== "application/json" || !isJson(body)) return problem("invalid_request");
 
-  const upstream = await callBackend(
-    request,
-    configuration,
-    "/api/conversations/messages",
-    "POST",
-    body,
-  );
+  const isStreamRequested =
+    version === 2 && request.headers.get("accept")?.trim() === conversationStreamType;
+  const upstreamAbort = new AbortController();
+  let upstream: Upstream;
+  try {
+    const response = await fetchBackend(
+      request,
+      configuration,
+      "/api/conversations/messages",
+      "POST",
+      {
+        version,
+        body,
+        accept: isStreamRequested ? conversationStreamType : undefined,
+        signal: upstreamAbort.signal,
+      },
+    );
+    const type = response.headers.get("content-type") ?? "";
+    if (
+      isStreamRequested &&
+      response.ok &&
+      response.body &&
+      type.startsWith(conversationStreamType)
+    ) {
+      return relayStream(response.body, upstreamAbort);
+    }
+    upstream = await readUpstream(response, version);
+  } catch (error: unknown) {
+    return problem(isTimeout(error) ? "timeout" : "unavailable");
+  }
   if (upstream.problem) return upstream.problem;
-  const parsed = conversationResponseSchema.safeParse(parseJson(upstream.text));
-  return parsed.success ? json(parsed.data) : problem("unavailable");
+  const answer = parseConversationResponse(parseJson(upstream.text), version);
+  return answer ? json(answer) : problem("unavailable");
 }
-
 export async function proxyReset(request: Request, conversationId: string): Promise<Response> {
   if (!isSameOrigin(request)) return problem("forbidden");
   const configuration = readConfiguration(request);

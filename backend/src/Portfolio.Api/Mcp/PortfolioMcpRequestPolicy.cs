@@ -1,5 +1,7 @@
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
+using Portfolio.Application.Conversations;
+using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Projects;
 
 namespace Portfolio.Api.Mcp;
@@ -44,9 +46,25 @@ public static class PortfolioMcpRequestPolicy
             "get_project_details" => arguments is { Count: 2 } && IsLocale(arguments) &&
                 arguments.TryGetValue("project_id", out var id) &&
                 id.ValueKind == JsonValueKind.String && ProjectRules.IsValidId(id.GetString()),
+            "search_knowledge" => arguments is { Count: 2 or 3 } && IsLocale(arguments) && IsQuery(arguments) &&
+                (arguments.Count == 2 || HasSubjects(arguments)),
+            "fetch_knowledge" => arguments is { Count: 2 } && IsLocale(arguments) &&
+                arguments.TryGetValue("passageId", out var passage) && passage.ValueKind == JsonValueKind.String &&
+                Guid.TryParseExact(passage.GetString(), "D", out var passageId) && passageId != Guid.Empty,
             _ => true // Preserve the SDK's unknown-tool protocol error.
         };
     }
+
+    private static bool IsQuery(IDictionary<string, JsonElement> arguments) =>
+        arguments.TryGetValue("query", out var query) && query.ValueKind == JsonValueKind.String &&
+        !string.IsNullOrWhiteSpace(query.GetString()) &&
+        query.GetString()!.Length <= PublishedKnowledgeLimits.MaximumQueryLength;
+
+    private static bool HasSubjects(IDictionary<string, JsonElement> arguments) =>
+        arguments.TryGetValue("subjectIds", out var subjects) && subjects.ValueKind == JsonValueKind.Array &&
+        subjects.GetArrayLength() <= ContextualQuery.MaximumSubjects &&
+        subjects.EnumerateArray().All(id =>
+            id.ValueKind == JsonValueKind.String && ProjectRules.IsValidId(id.GetString()));
 
     private static bool IsLocale(IDictionary<string, JsonElement> arguments) =>
         arguments.TryGetValue("locale", out var locale) && locale.ValueKind == JsonValueKind.String &&

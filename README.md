@@ -9,13 +9,14 @@ Early development. The localized creative public frontend, public project catalo
 | Area | State |
 | --- | --- |
 | Web shell (Next.js) | Implemented. Spanish and English routes, light/dark/system themes, illustrated hero, project grid and design-system showcase. Deliberately `noindex`. |
-| Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and an illustrated interactive timeline with example milestones. No conversational engine yet. |
+| Chat-first home | Implemented. Visual conversational entry with explicit unavailability, backend-loaded featured projects, MCP preview information and an illustrated interactive timeline with example milestones. |
+| Web assistant | Implemented and disabled by default. Grounded answers over published knowledge with follow-up context, grouped sources, project views and categorized failures. It needs a configured provider and published reader. Optional progress streaming stays off until verified on the deployed ingress. |
 | Project catalog | Implemented as a read-only HTTP API with an embedded OpenAPI 3.1 contract. The approved catalog currently contains one project. |
-| MCP server | Implemented: two read-only tools and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and was verified with ChatGPT. Claude verification and public release are pending. |
-| Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL, plus a shared bounded lexical search/fetch Application capability. It is not exposed publicly; semantic retrieval remains unevaluated and the integrated assistant is not active. |
+| MCP server | Implemented: four read-only tools (project catalog, knowledge search and fetch) and an embedded React view (MCP Apps). A free Render HTTPS preview is deployed and its two catalog tools were verified with ChatGPT; the knowledge tools have not been verified with a real host. Claude verification and public release are pending. |
+| Knowledge base | Persistence, import, review, publication and lexical indexing on PostgreSQL, plus a shared bounded lexical search/fetch Application capability. The web assistant and the MCP knowledge tools share it. Retrieval has only been evaluated with synthetic data. |
 | Administration | Owner-only document manager with GitHub OAuth, publication history and bounded audit retention. Disabled by default. Fresh MFA and hosted admin proxy are implemented; hosted activation is separately gated. |
 
-Not implemented yet: the integrated web assistant, the approved timeline biography, the professional profile pages and a production deployment of the website.
+Not implemented yet: the approved timeline biography, the professional profile pages and a production deployment of the website.
 
 ## Stack
 
@@ -29,7 +30,7 @@ Not implemented yet: the integrated web assistant, the approved timeline biograp
 ```text
 frontend/   Next.js web app, MCP view (frontend/mcp) and end-to-end tests
 backend/    .NET solution (src/, tests/, database/)
-specs/      Spec Kit features 002–008 (spec, plan, tasks)
+specs/      Spec Kit features 002–012 (spec, plan, tasks)
 docs/       Product brief, architecture, design system, development and security notes
 scripts/    Verification and deployment helpers
 ```

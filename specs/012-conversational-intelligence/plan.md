@@ -1,7 +1,7 @@
 # Implementation Plan: Conversational Intelligence & Experience
 
 **Branch**: `012-conversational-intelligence` | **Date**: 2026-12-29 | **Spec**: [spec.md](spec.md)
-**Status**: Proposed; design only, pending owner review. No implementation authorized by this document.
+**Status**: Approved by the owner on 2026-12-29 (specification, plan, tasks and evaluation targets). Implementation authorized for T001-T016, with a review stop at T016.
 
 ## Summary
 
@@ -89,3 +89,10 @@ frontend/src/localization/messages.ts
 ## Complexity Tracking
 
 No constitutional violation or new dependency is proposed. If existing views or libraries cannot meet the contract without broader changes, stop and seek owner review rather than silently expanding scope.
+
+## Implementation Record
+
+- **T003/T009, no data change**: `knowledge.published_chunks` already exposes `document_id` and `revision_id` to the published reader, so provenance needed no migration, view or permission change. Only the semantic reader projection was extended.
+- **T008, no contract change**: the frontend schema and `ProjectRules` already agree on identifier, text, technology, link and catalog bounds. T005 adds regression coverage.
+- **Subjects** are canonical published documents. Documents whose titles share their distinctive words are treated as one subject for focus only; citations are always grouped by document and revision.
+- **Clarification** is internal until v2 negotiation (T024). Version 1 clients receive `insufficient_knowledge`, as the HTTP contract specifies.

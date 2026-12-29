@@ -147,6 +147,136 @@ describe("status route", () => {
   });
 });
 
+describe("version negotiation", () => {
+  const versionTwo = { "x-portfolio-conversation-version": "2" };
+  const capabilities = { available: true, contractVersion: 2, streamingAvailable: false };
+  const status = (headers: Record<string, string>) =>
+    GET(browserRequest("/api/conversations/status", {}, headers));
+
+  it("forwards only the supported version and returns validated capabilities", async () => {
+    const fetchMock = stubUpstream(Response.json(capabilities));
+    expect(await (await status(versionTwo)).json()).toEqual(capabilities);
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("x-portfolio-conversation-version")).toBe("2");
+  });
+
+  it("reports a legacy backend without inventing a version", async () => {
+    stubUpstream(Response.json({ available: true }));
+    expect(await (await status(versionTwo)).json()).toEqual({ available: true });
+  });
+
+  it("rejects unknown versions without calling the backend", async () => {
+    const fetchMock = stubUpstream();
+    const unknown = { "x-portfolio-conversation-version": "3" };
+    expect(await (await status(unknown)).json()).toEqual({ available: false });
+    expect((await POST(post(validBody, unknown))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("drops an invalid extension but never relaxes the version 1 response", async () => {
+    const extended = { ...upstreamAnswer, presentations: [{ kind: "html", data: "<script>" }] };
+    stubUpstream(Response.json(extended));
+    expect(await (await POST(post(validBody, versionTwo))).json()).toEqual(upstreamAnswer);
+    stubUpstream(Response.json(extended));
+    expect((await POST(post())).status).toBe(503);
+  });
+});
+
+describe("event stream", () => {
+  const streamHeaders = {
+    "x-portfolio-conversation-version": "2",
+    accept: "text/event-stream",
+  };
+  const encoder = new TextEncoder();
+  const frame = (event: string, data: unknown) =>
+    encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const upstream = (body: ReadableStream<Uint8Array>) =>
+    new Response(body, {
+      headers: { "Content-Type": "text/event-stream", "X-Internal": "secret" },
+    });
+
+  it("relays each validated frame before the upstream has finished", async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const fetchMock = stubUpstream(
+      upstream(new ReadableStream({ start: (controller) => void (source = controller) })),
+    );
+    const response = await POST(post(validBody, streamHeaders));
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    const read = async () => new TextDecoder().decode((await reader.read()).value);
+
+    source?.enqueue(frame("progress", { sequence: 1, stage: "retrieving", debug: "secret" }));
+    expect(await read()).toBe('event: progress\ndata: {"sequence":1,"stage":"retrieving"}\n\n');
+    source?.enqueue(frame("result", { sequence: 2, response: upstreamAnswer }));
+    expect(JSON.parse((await read()).split("data: ")[1] ?? "")).toEqual({
+      sequence: 2,
+      response: upstreamAnswer,
+    });
+    expect((await reader.read()).done).toBe(true);
+
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("x-internal")).toBeNull();
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("accept")).toBe("text/event-stream");
+  });
+
+  it("rebuilds failures from safe fields and drops invalid frames", async () => {
+    const failure = {
+      sequence: 1,
+      code: "conversation.busy",
+      title: "vendor secret",
+      failureCategory: "rateLimited",
+      retryAfterSeconds: 30,
+    };
+    stubUpstream(upstream(new Response(frame("failure", failure)).body!));
+    const text = await (await POST(post(validBody, streamHeaders))).text();
+    expect(JSON.parse(text.split("data: ")[1] ?? "")).toEqual({
+      sequence: 1,
+      type: "conversation.busy",
+      title: "conversation.busy",
+      status: 503,
+      code: "conversation.busy",
+      failureCategory: "rateLimited",
+      retryAfterSeconds: 30,
+    });
+
+    stubUpstream(upstream(new Response(frame("token", { sequence: 1, text: "partial" })).body!));
+    expect(await (await POST(post(validBody, streamHeaders))).text()).toBe("");
+  });
+
+  it("reports a deadline inside the stream and cancels the backend on disconnect", async () => {
+    stubUpstream(
+      upstream(
+        new ReadableStream({
+          pull: (controller) => controller.error(new DOMException("late", "TimeoutError")),
+        }),
+      ),
+    );
+    expect(await (await POST(post(validBody, streamHeaders))).text()).toContain(
+      '"code":"conversation.timeout"',
+    );
+
+    const fetchMock = stubUpstream(upstream(new ReadableStream()));
+    const response = await POST(post(validBody, streamHeaders));
+    await response.body?.cancel();
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).signal?.aborted).toBe(true);
+  });
+
+  it("keeps ordinary problems and never requests a stream for version 1", async () => {
+    stubUpstream(
+      Response.json(
+        { code: "conversation.session_expired", failureCategory: "unknown" },
+        { status: 404 },
+      ),
+    );
+    expect((await POST(post(validBody, streamHeaders))).status).toBe(404);
+    const fetchMock = stubUpstream();
+    await POST(post(validBody, { accept: "text/event-stream" }));
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("accept")).toBe("application/json");
+  });
+});
+
 describe("message route", () => {
   it("forwards a validated body with bearer auth and trusted peer metadata only", async () => {
     const fetchMock = stubUpstream();

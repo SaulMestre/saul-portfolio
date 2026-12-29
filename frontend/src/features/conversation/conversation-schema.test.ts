@@ -5,6 +5,7 @@ import {
   conversationResponseSchema,
   conversationStatusSchema,
   isSafeCitationUrl,
+  parseConversationResponse,
 } from "./conversation-schema";
 
 const requestId = "f4d859ed-1ee5-4f85-9e95-7e6a63710c90";
@@ -130,4 +131,82 @@ describe("isSafeCitationUrl", () => {
     " https://example.test/",
     "https://exa mple.test/",
   ])("rejects %s", (url) => expect(isSafeCitationUrl(url)).toBe(false));
+});
+
+describe("parseConversationResponse", () => {
+  const project = { id: "alpha", title: "Alpha", summary: "S" };
+  const detail = { ...project, detail: "D", technologies: ["React"] };
+  const group = {
+    documentId: conversationId,
+    revisionId: requestId,
+    title: "Synthetic overview",
+    locale: "en",
+    passageIds: [sourceId],
+  };
+  const list = { version: 1, kind: "projectList", data: { locale: "en", projects: [project] } };
+
+  it("keeps version 1 strict even when extensions are present", () => {
+    expect(parseConversationResponse(supported, 1)).toEqual(supported);
+    expect(parseConversationResponse({ ...supported, sourceGroups: [group] }, 1)).toBeNull();
+  });
+
+  it("accepts a legacy body and every valid extension in version 2", () => {
+    expect(parseConversationResponse(supported, 2)).toEqual(supported);
+    const extended = {
+      ...supported,
+      sourceGroups: [group],
+      presentations: [list, { version: 1, kind: "projectDetail", data: detail }],
+    };
+    expect(parseConversationResponse(extended, 2)).toEqual(extended);
+  });
+
+  it("still rejects an invalid core or an unknown field in version 2", () => {
+    expect(parseConversationResponse({ ...supported, answer: null }, 2)).toBeNull();
+    expect(parseConversationResponse({ ...supported, reasoning: "x" }, 2)).toBeNull();
+    expect(parseConversationResponse("text", 2)).toBeNull();
+  });
+
+  it.each([
+    ["an uncited passage", { sourceGroups: [{ ...group, passageIds: [requestId] }] }],
+    ["a repeated passage", { sourceGroups: [group, group] }],
+    ["private fields", { sourceGroups: [{ ...group, text: "private" }] }],
+    ["an unknown kind", { presentations: [{ ...list, kind: "html", data: "<b>x</b>" }] }],
+    ["an unknown version", { presentations: [{ ...list, version: 2 }] }],
+    ["an empty list", { presentations: [{ ...list, data: { locale: "en", projects: [] } }] }],
+    [
+      "an unsafe link",
+      {
+        presentations: [
+          { version: 1, kind: "projectDetail", data: { ...detail, href: "javascript:alert(1)" } },
+        ],
+      },
+    ],
+    ["too many views", { presentations: [list, list, list] }],
+    ["a clarification of an answered question", { clarification: "subject" }],
+  ])("omits %s and keeps the answer", (_name, extension) => {
+    expect(parseConversationResponse({ ...supported, ...extension }, 2)).toEqual(supported);
+  });
+
+  it("omits views above the payload budget", () => {
+    const large = { ...detail, detail: "ñ".repeat(4000), summary: "ñ".repeat(400) };
+    const views = [{ version: 1, kind: "projectDetail", data: large }];
+    expect(
+      parseConversationResponse({ ...supported, presentations: views }, 2)?.presentations,
+    ).toHaveLength(1);
+    const heavy = {
+      version: 1,
+      kind: "projectList",
+      data: {
+        locale: "en",
+        projects: Array.from({ length: 5 }, (_, index) => ({
+          ...project,
+          id: `alpha-${index}`,
+          href: `https://example.com/${"a".repeat(7000)}`,
+        })),
+      },
+    };
+    expect(
+      parseConversationResponse({ ...supported, presentations: [heavy] }, 2)?.presentations,
+    ).toBeUndefined();
+  });
 });

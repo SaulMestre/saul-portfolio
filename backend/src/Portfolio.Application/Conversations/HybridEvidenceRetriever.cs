@@ -6,21 +6,49 @@ namespace Portfolio.Application.Conversations;
 public sealed class HybridEvidenceRetriever(PublishedKnowledgeQueries lexical, ISemanticPublishedKnowledgeReader semantic,
     EmbeddingGenerator generator, IConversationFailureDiagnostics? diagnostics = null) : IEvidenceRetriever
 {
-    public async Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(string query, string locale, int limit,
+    public async Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(ContextualQuery query, int limit,
         CancellationToken cancellationToken)
     {
         var exact = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.LexicalSearch,
-            () => lexical.SearchAsync(query, locale, cancellationToken, limit));
-        var embedding = await generator.EmbedAsync([query], EmbeddingPurpose.Query, cancellationToken);
+            () => lexical.SearchAsync(query.SearchText, query.Locale, cancellationToken, limit));
+        var embedding = await EmbedAsync(query, cancellationToken);
         if (!embedding.Succeeded)
         {
-            diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!.Kind);
+            diagnostics?.Failure(ConversationFailureStage.Embedding, embedding.Failure!);
             return exact;
         }
 
         var similar = await EvidenceRetrievalException.RunAsync(ConversationFailureStage.SemanticSearch,
-            () => semantic.SearchAsync(embedding.Vectors[0], locale, limit, cancellationToken));
+            async () =>
+            {
+                var items = await semantic.SearchAsync(embedding.Vectors[0], query.Locale, limit, cancellationToken);
+                foreach (var item in items)
+                {
+                    PublishedKnowledgeQueries.EnsureValid(item, query.Locale);
+                }
+
+                return items;
+            });
         return Fuse(exact, similar, limit);
+    }
+
+    // Only the embedding wait is bounded here; the caller's own cancellation still propagates.
+    private async Task<EmbeddingResult> EmbedAsync(ContextualQuery query, CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (query.EmbeddingBudget is { } limit)
+        {
+            budget.CancelAfter(limit);
+        }
+
+        try
+        {
+            return await generator.EmbedAsync([query.SearchText], EmbeddingPurpose.Query, budget.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return EmbeddingResult.Failed(AiProviderFailureKind.Timeout);
+        }
     }
 
     public static IReadOnlyList<PublishedKnowledgeItem> Fuse(IReadOnlyList<PublishedKnowledgeItem> lexical,

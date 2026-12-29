@@ -38,6 +38,34 @@ public sealed class PortfolioMcpRequestPolicyTests
             Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
     }
 
+    [Theory]
+    [InlineData("search_knowledge", """{"locale":"en","query":" "}""")]
+    [InlineData("search_knowledge", """{"locale":"fr","query":"Alpha"}""")]
+    [InlineData("search_knowledge", """{"query":"Alpha"}""")]
+    [InlineData("search_knowledge", """{"locale":"en","query":"Alpha","sql":"SELECT 1"}""")]
+    [InlineData("search_knowledge", """{"locale":"en","query":"Alpha","subjectIds":["a","b","c"]}""")]
+    [InlineData("search_knowledge", """{"locale":"en","query":"Alpha","subjectIds":["Not A Slug"]}""")]
+    [InlineData("search_knowledge", """{"locale":"en","query":"Alpha","subjectIds":"alpha"}""")]
+    [InlineData("fetch_knowledge", """{"locale":"en","passageId":"1"}""")]
+    [InlineData("fetch_knowledge", """{"locale":"en","passageId":"00000000-0000-0000-0000-000000000000"}""")]
+    [InlineData("fetch_knowledge", """{"locale":"en"}""")]
+    public async Task InvalidKnowledgeArgumentsNeverReachTheTool(string tool, string json)
+    {
+        var request = new CallToolRequestParams
+        {
+            Name = tool,
+            Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)
+        };
+
+        var result = await PortfolioMcpRequestPolicy.ExecuteAsync(request,
+            _ => throw new InvalidOperationException("The tool must not run."),
+            PortfolioMcpRequestPolicy.ExecutionBudget, CancellationToken.None);
+
+        Assert.True(result.IsError is true);
+        Assert.Equal("Invalid tool arguments.",
+            Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
     [Fact]
     public async Task PreservesCallerCancellation()
     {

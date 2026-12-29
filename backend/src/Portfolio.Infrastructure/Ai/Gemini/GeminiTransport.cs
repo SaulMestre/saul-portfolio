@@ -7,6 +7,8 @@ namespace Portfolio.Infrastructure.Ai.Gemini;
 
 public sealed class GeminiTransport(HttpClient client, string credential) : IDisposable
 {
+    private const int MaximumRetryAfterSeconds = 300;
+
     public async Task<JsonDocument> PostAsync(string model, string operation, object body,
         int timeoutSeconds, CancellationToken cancellationToken)
     {
@@ -28,13 +30,7 @@ public sealed class GeminiTransport(HttpClient client, string credential) : IDis
             using var response = await client.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                throw new AiProviderException(response.StatusCode switch
-                {
-                    HttpStatusCode.TooManyRequests => AiProviderFailureKind.RateLimited,
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AiProviderFailureKind.Misconfigured,
-                    HttpStatusCode.BadRequest => AiProviderFailureKind.InvalidRequest,
-                    _ => AiProviderFailureKind.Unavailable
-                });
+                throw new AiProviderException(Classify(response));
             }
 
             return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token),
@@ -48,6 +44,26 @@ public sealed class GeminiTransport(HttpClient client, string credential) : IDis
         {
             throw new AiProviderException(AiProviderFailureKind.InvalidResponse);
         }
+    }
+
+    // Only the numeric status and a bounded wait leave this method; the response body is never read.
+    private static AiProviderFailure Classify(HttpResponseMessage response)
+    {
+        var kind = response.StatusCode switch
+        {
+            HttpStatusCode.TooManyRequests => AiProviderFailureKind.RateLimited,
+            // An unknown model is reported as not found.
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound =>
+                AiProviderFailureKind.Misconfigured,
+            HttpStatusCode.BadRequest => AiProviderFailureKind.InvalidRequest,
+            HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => AiProviderFailureKind.Timeout,
+            _ => AiProviderFailureKind.Unavailable
+        };
+        var wait = kind is AiProviderFailureKind.RateLimited or AiProviderFailureKind.Unavailable
+            ? response.Headers.RetryAfter?.Delta
+            : null;
+        return new AiProviderFailure(kind, (int)response.StatusCode,
+            wait is { } delay ? (int)Math.Clamp(delay.TotalSeconds, 1, MaximumRetryAfterSeconds) : null);
     }
 
     public void Dispose() => client.Dispose();

@@ -19,7 +19,23 @@ public interface IConversationFailureDiagnostics
 {
     void RetrievalFailed(ConversationFailureStage stage, Exception exception);
 
-    void Failure(ConversationFailureStage stage, AiProviderFailureKind kind);
+    void Failure(ConversationFailureStage stage, AiProviderFailure failure);
+}
+
+/// <summary>Work that has actually started. Stages are reported at most once and in this order.</summary>
+public enum ConversationStage
+{
+    Retrieving,
+    Generating,
+    Validating
+}
+
+/// <summary>Aggregate operational measurements without identifiers or content.</summary>
+public interface IConversationMetrics
+{
+    void StageCompleted(ConversationStage stage, TimeSpan elapsed);
+
+    void TokensUsed(AiUsage usage);
 }
 
 // Keep the original exception available for safe classification, not for rendering or logging.

@@ -25,8 +25,9 @@ public sealed class ConversationFailureLogger(ILogger<ConversationFailureLogger>
         logger.LogWarning("Conversation failure. Stage: {Stage}; Reason: {ReasonCode}", stage, reason);
     }
 
-    public void Failure(ConversationFailureStage stage, AiProviderFailureKind kind) =>
-        logger.LogWarning("Conversation failure. Stage: {Stage}; Reason: {ReasonCode}", stage, kind);
+    public void Failure(ConversationFailureStage stage, AiProviderFailure failure) =>
+        logger.LogWarning("Conversation failure. Stage: {Stage}; Reason: {ReasonCode}; Upstream status: {UpstreamStatus}",
+            stage, failure.Kind, failure.UpstreamStatus);
 
     public void Unavailable(ConversationAvailability availability) =>
         logger.LogWarning("Conversation unavailable before execution. Reason: {ReasonCode}",

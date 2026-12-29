@@ -17,7 +17,8 @@ public sealed class PublishedKnowledgeQueriesTests
         Assert.Equal("Architecture guidance", reader.Query);
         Assert.Equal("en", reader.Locale);
         Assert.Equal(PublishedKnowledgeLimits.DefaultResultLimit, reader.Limit);
-        Assert.Equal([new PublishedKnowledgeItem(passage.Id, passage.Title, passage.Locale, passage.Text)], items);
+        Assert.Equal([new PublishedKnowledgeItem(passage.Id, passage.DocumentId, passage.RevisionId, passage.Title,
+            passage.Locale, passage.Text)], items);
     }
 
     [Fact]
@@ -93,7 +94,8 @@ public sealed class PublishedKnowledgeQueriesTests
 
         var fetched = await queries.FetchAsync(passage.Id, CancellationToken.None);
 
-        Assert.Equal(new PublishedKnowledgeItem(passage.Id, passage.Title, passage.Locale, passage.Text), fetched);
+        Assert.Equal(new PublishedKnowledgeItem(passage.Id, passage.DocumentId, passage.RevisionId, passage.Title,
+            passage.Locale, passage.Text), fetched);
         Assert.Null(await queries.FetchAsync(Guid.NewGuid(), CancellationToken.None));
         Assert.Null(await queries.FetchAsync(Guid.Empty, CancellationToken.None));
     }
@@ -111,6 +113,20 @@ public sealed class PublishedKnowledgeQueriesTests
         reader.Results = [Passage(Guid.NewGuid(), "Title", "es", "Text")];
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             queries.SearchAsync("query", "en", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResultsWithoutCanonicalProvenanceAreRejected(bool missingDocument)
+    {
+        var valid = Passage(Guid.NewGuid(), "Title", "en", "Text");
+        var reader = new FakePublishedKnowledgeReader(
+            [missingDocument ? valid with { DocumentId = Guid.Empty } : valid with { RevisionId = Guid.Empty }]);
+        var queries = new PublishedKnowledgeQueries(reader);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => queries.SearchAsync("query", "en", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidDataException>(() => queries.FetchAsync(valid.Id, CancellationToken.None));
     }
 
     private static PublishedPassage Passage(Guid id, string title, string locale, string text) =>

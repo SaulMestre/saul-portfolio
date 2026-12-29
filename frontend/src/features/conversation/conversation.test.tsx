@@ -284,3 +284,214 @@ describe("Conversation", () => {
     expect(screen.getByRole("button", { name: "Empezar de nuevo" })).toBeTruthy();
   });
 });
+
+describe("Conversation version 2", () => {
+  const project = { id: "alpha", title: "Alpha", summary: "Synthetic summary" };
+  const detail = { ...project, detail: "Synthetic detail", technologies: ["React"] };
+  const otherSourceId = "11111111-1111-4111-8111-111111111111";
+  const source = (id: string) => ({ id, title: "Alpha", locale: "en", url: null });
+
+  function stubAnswer(overrides: Record<string, unknown>, project?: () => Response) {
+    const fetchMock = vi.fn((input: unknown, init?: RequestInit) => {
+      if (String(input).startsWith("/api/projects/")) {
+        return Promise.resolve(project?.() ?? new Response(null, { status: 503 }));
+      }
+      if (init?.method === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
+      const body = JSON.parse(init?.body as string) as SentBody;
+      return Promise.resolve(json(answerFor(body, overrides)));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  const list = { version: 1, kind: "projectList", data: { locale: "en", projects: [project] } };
+
+  it("shows a loaded project beside the answer and restores focus on close", async () => {
+    const fetchMock = stubAnswer({ presentations: [list] }, () => json(detail));
+    render(<Conversation locale="en" version={2} />);
+    ask("Which projects?");
+    const open = await screen.findByRole("button", { name: "Explore: Alpha" });
+    expect(document.activeElement).not.toBe(screen.queryByRole("region"));
+    fireEvent.click(open);
+
+    const panel = screen.getByRole("region", { name: "Project details" });
+    expect(document.activeElement).toBe(panel);
+    expect(await within(panel).findByText("Synthetic detail")).toBeTruthy();
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/projects/alpha?locale=en");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").disabled).toBe(false);
+
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Project details" })).toBeNull();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("recovers from a withdrawn or failed detail and closes the panel on reset", async () => {
+    let available = false;
+    stubAnswer({ presentations: [list] }, () =>
+      available ? json(detail) : new Response(null, { status: 404 }),
+    );
+    render(<Conversation locale="en" version={2} />);
+    ask("Which projects?");
+    fireEvent.click(await screen.findByRole("button", { name: "Explore: Alpha" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Details unavailable");
+    available = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Synthetic detail")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(screen.queryByText("Synthetic detail")).toBeNull());
+  });
+
+  it("keeps focus in the panel after a retry and when another project is opened", async () => {
+    let available = false;
+    const second = { ...project, id: "beta", title: "Beta" };
+    stubAnswer(
+      {
+        presentations: [{ ...list, data: { locale: "en", projects: [project, second] } }],
+      },
+      () => (available ? json(detail) : new Response(null, { status: 503 })),
+    );
+    render(<Conversation locale="en" version={2} />);
+    ask("Which projects?");
+    fireEvent.click(await screen.findByRole("button", { name: "Explore: Alpha" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    available = true;
+    retry.focus();
+    fireEvent.click(retry);
+    const panel = screen.getByRole("region", { name: "Project details" });
+    expect(document.activeElement).toBe(panel);
+    expect(await within(panel).findByText("Synthetic detail")).toBeTruthy();
+
+    const other = screen.getByRole("button", { name: "Explore: Beta" });
+    other.focus();
+    fireEvent.click(other);
+    expect(document.activeElement).toBe(panel);
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(document.activeElement).toBe(other);
+  });
+
+  it("expands an included detail without another request and lists technologies in Spanish", async () => {
+    const technologies = {
+      version: 1,
+      kind: "technologies",
+      data: { projects: [{ projectId: "beta", title: "Beta", technologies: ["PostgreSQL"] }] },
+    };
+    const fetchMock = stubAnswer({
+      presentations: [{ version: 1, kind: "projectDetail", data: detail }, technologies],
+    });
+    render(<Conversation locale="es" version={2} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "¿Alpha?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Explorar: Alpha" }));
+    expect(screen.getByText("Synthetic detail")).toBeTruthy();
+    expect(screen.getByText("PostgreSQL")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar detalles" }));
+    expect(screen.queryByText("Synthetic detail")).toBeNull();
+  });
+
+  it("groups passages of one revision, separates same-title documents and explains the checks", async () => {
+    const group = (documentId: string, passageIds: string[]) => ({
+      documentId,
+      revisionId: documentId,
+      title: "Alpha",
+      locale: "en",
+      passageIds,
+    });
+    const thirdId = "22222222-2222-4222-8222-222222222222";
+    stubAnswer({
+      sources: [source(sourceId), source(otherSourceId), source(thirdId)],
+      sourceGroups: [group(sourceId, [sourceId, otherSourceId]), group(thirdId, [thirdId])],
+      events: [{ type: "knowledge", status: "supported" }],
+    });
+    render(<Conversation locale="en" version={2} />);
+    ask("Sources?");
+    const sources = await screen.findByRole("list", { name: "Sources" });
+    expect(
+      within(sources)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Alpha (2 passages)", "Alpha"]);
+    expect(screen.getByText("How this answer was checked")).toBeTruthy();
+    expect(screen.getByText("Published information supporting it was found.")).toBeTruthy();
+  });
+
+  it("asks which project is meant instead of reporting missing knowledge", async () => {
+    stubAnswer({ outcome: "insufficient_knowledge", answer: null, clarification: "subject" });
+    render(<Conversation locale="en" version={2} />);
+    ask("What does it use?");
+    expect((await screen.findByTestId("assistant-entry")).textContent).toContain(
+      "Which project do you mean?",
+    );
+  });
+
+  it("keeps the answer and legacy sources when a view is invalid", async () => {
+    stubAnswer({
+      sources: [source(sourceId)],
+      presentations: [{ version: 1, kind: "html", data: "<script>alert(1)</script>" }],
+    });
+    const { container } = render(<Conversation locale="en" version={2} />);
+    ask("Attack?");
+    expect(await screen.findByText("Synthetic grounded answer.")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Sources" }).textContent).toBe("Alpha");
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Explore/ })).toBeNull();
+  });
+});
+
+describe("Conversation progress and failures", () => {
+  const encoder = new TextEncoder();
+  const frame = (event: string, data: unknown) =>
+    encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  it("shows only reported stages and retries an interruption once with the plain transport", async () => {
+    let source: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const fetchMock = stubMessages((body) =>
+      fetchMock.mock.calls.length > 1
+        ? json(answerFor(body))
+        : new Response(new ReadableStream({ start: (controller) => void (source = controller) }), {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+    );
+    render(<Conversation locale="en" version={2} streaming />);
+    ask("Progress?");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("Waiting for the answer…");
+    await waitFor(() => expect(source).toBeDefined());
+    source?.enqueue(frame("progress", { sequence: 1, stage: "retrieving" }));
+    await waitFor(() => expect(status.textContent).toBe("Searching published information…"));
+    source?.enqueue(frame("progress", { sequence: 2, stage: "generating" }));
+    await waitFor(() => expect(status.textContent).toBe("Writing the answer…"));
+    source?.close();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("connection ended");
+    expect(screen.queryByTestId("assistant-entry")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Synthetic grounded answer.")).toBeTruthy();
+    expect(sentBody(fetchMock, 1).requestId).toBe(sentBody(fetchMock, 0).requestId);
+    const accept = (call: number) =>
+      new Headers((fetchMock.mock.calls[call]?.[1] as RequestInit).headers).get("accept");
+    expect([accept(0), accept(1)]).toEqual(["text/event-stream", "application/json"]);
+  });
+
+  it.each([
+    ["en", "conversation.busy", "rateLimited", "usage limit", true],
+    ["es", "conversation.busy", "rateLimited", "límite de uso", true],
+    ["en", "conversation.unavailable", "unavailable", "not available", true],
+    ["en", "conversation.unavailable", "configuration", "configuration problem", false],
+    ["es", "conversation.timeout", "timeout", "tardado demasiado", true],
+  ] as const)(
+    "explains %s %s/%s and offers a retry only when it can help",
+    async (locale, code, failureCategory, fragment, canRetry) => {
+      stubMessages(() => json({ code, failureCategory, retryAfterSeconds: 20 }, { status: 503 }));
+      render(<Conversation locale={locale} version={2} />);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "Hello?" } });
+      fireEvent.click(screen.getByRole("button", { name: locale === "en" ? "Send" : "Enviar" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(fragment);
+      expect(alert.textContent).toContain("20");
+      const retry = screen.queryByRole("button", { name: /Retry|Reintentar/ });
+      expect(retry !== null).toBe(canRetry);
+    },
+  );
+});

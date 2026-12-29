@@ -40,10 +40,12 @@ public sealed class ConversationFailureDiagnosticsTests
 
         diagnostics.RetrievalFailed(ConversationFailureStage.LexicalSearch,
             new InvalidOperationException("synthetic-connection-string"));
-        diagnostics.Failure(ConversationFailureStage.LanguageModel, AiProviderFailureKind.InvalidResponse);
+        diagnostics.Failure(ConversationFailureStage.LanguageModel,
+            new AiProviderFailure(AiProviderFailureKind.InvalidResponse, UpstreamStatus: 503));
 
         Assert.Contains("retrieval_failed", logger.Messages[0], StringComparison.Ordinal);
         Assert.Contains("InvalidResponse", logger.Messages[1], StringComparison.Ordinal);
+        Assert.Contains("503", logger.Messages[1], StringComparison.Ordinal);
         Assert.All(logger.Messages, message =>
             Assert.DoesNotContain("synthetic", message, StringComparison.Ordinal));
         Assert.All(logger.Exceptions, exception => Assert.Null(exception));
@@ -94,7 +96,7 @@ public sealed class ConversationFailureDiagnosticsTests
         var retriever = new HybridEvidenceRetriever(new PublishedKnowledgeQueries(new LexicalReader(true)),
             new SemanticReader(), new EmbeddingGenerator(new FailedEmbeddingProvider()), diagnostics);
 
-        var result = await retriever.RetrieveAsync("question", "en", 5, default);
+        var result = await retriever.RetrieveAsync(new ContextualQuery("question", "en"), 5, default);
 
         Assert.Single(result);
         Assert.Equal((ConversationFailureStage.Embedding, AiProviderFailureKind.Misconfigured),
@@ -133,7 +135,7 @@ public sealed class ConversationFailureDiagnosticsTests
 
         public void RetrievalFailed(ConversationFailureStage stage, Exception exception) => RetrievalStages.Add(stage);
 
-        public void Failure(ConversationFailureStage stage, AiProviderFailureKind kind) => Failures.Add((stage, kind));
+        public void Failure(ConversationFailureStage stage, AiProviderFailure failure) => Failures.Add((stage, failure.Kind));
     }
 
     private sealed class LexicalReader(bool succeeds) : IPublishedKnowledgeReader

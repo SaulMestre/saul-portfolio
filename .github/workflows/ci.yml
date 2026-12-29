@@ -219,7 +219,7 @@ jobs:
           await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp")));
           try {
             const { tools } = await client.listTools();
-            assert.deepEqual(tools.map(tool => tool.name).sort(), ["get_project_details", "list_projects"]);
+            assert.deepEqual(tools.map(tool => tool.name).sort(), ["fetch_knowledge", "get_project_details", "list_projects", "search_knowledge"]);
             const result = await client.callTool({ name: "list_projects", arguments: { locale: "es" } });
             assert.notEqual(result.isError, true);
             const http = await fetch(origin + "/api/portfolio/projects?locale=es");

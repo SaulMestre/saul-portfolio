@@ -10,7 +10,10 @@ public enum AiProviderFailureKind
     Misconfigured
 }
 
-public sealed record AiProviderFailure(AiProviderFailureKind Kind)
+/// <param name="UpstreamStatus">Numeric upstream status for diagnostics only; never a provider message.</param>
+/// <param name="RetryAfterSeconds">Validated wait suggested by the provider, when it supplied one.</param>
+public sealed record AiProviderFailure(
+    AiProviderFailureKind Kind, int? UpstreamStatus = null, int? RetryAfterSeconds = null)
 {
     public bool IsRetryable => Kind is AiProviderFailureKind.Unavailable or
         AiProviderFailureKind.Timeout or AiProviderFailureKind.RateLimited;
@@ -34,9 +37,16 @@ public sealed record AiUsage
 }
 
 /// <summary>Raised by provider adapters to report a failure using only project-owned vocabulary.</summary>
-public sealed class AiProviderException(AiProviderFailureKind kind) : Exception($"AI provider failure: {kind}.")
+public sealed class AiProviderException(AiProviderFailure failure) : Exception($"AI provider failure: {failure.Kind}.")
 {
-    public AiProviderFailureKind Kind { get; } = kind;
+    public AiProviderException(AiProviderFailureKind kind)
+        : this(new AiProviderFailure(kind))
+    {
+    }
+
+    public AiProviderFailure Failure { get; } = failure;
+
+    public AiProviderFailureKind Kind => Failure.Kind;
 }
 
 public static class AiProviderGuard
@@ -72,7 +82,7 @@ public static class AiProviderGuard
     }
 
     // Caller cancellation propagates; any other failure becomes a project-owned kind without provider details.
-    private static AiProviderFailureKind Translate(Exception exception, CancellationToken cancellationToken)
+    private static AiProviderFailure Translate(Exception exception, CancellationToken cancellationToken)
     {
         if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
         {
@@ -81,9 +91,9 @@ public static class AiProviderGuard
 
         return exception switch
         {
-            AiProviderException provider => provider.Kind,
-            OperationCanceledException => AiProviderFailureKind.Timeout,
-            _ => AiProviderFailureKind.Unavailable
+            AiProviderException provider => provider.Failure,
+            OperationCanceledException => new AiProviderFailure(AiProviderFailureKind.Timeout),
+            _ => new AiProviderFailure(AiProviderFailureKind.Unavailable)
         };
     }
 }

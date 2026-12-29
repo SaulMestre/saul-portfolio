@@ -22,12 +22,15 @@ public sealed class ScriptedEvidenceRetriever : IEvidenceRetriever
 
     public Exception? Failure { get; set; }
 
+    public ContextualQuery? LastQuery { get; private set; }
+
     public static PublishedKnowledgeItem Item(string title = "Synthetic project overview", string locale = "en") =>
-        new(Guid.NewGuid(), title, locale, "Synthetic published passage about the portfolio.");
+        new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), title, locale, "Synthetic published passage about the portfolio.");
 
     public Task<IReadOnlyList<PublishedKnowledgeItem>> RetrieveAsync(
-        string query, string locale, int limit, CancellationToken cancellationToken)
+        ContextualQuery query, int limit, CancellationToken cancellationToken)
     {
+        LastQuery = query;
         Interlocked.Increment(ref _calls);
         cancellationToken.ThrowIfCancellationRequested();
         return Failure is null
