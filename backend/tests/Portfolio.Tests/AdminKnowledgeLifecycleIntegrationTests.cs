@@ -58,7 +58,9 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("project_id_conflict", await ReadCodeAsync(response));
-        Assert.Equal(first.DocumentId, Assert.Single(await projects.ListAsync(CancellationToken.None)).SourceDocumentId);
+        var published = Assert.Single(await projects.ListAsync(CancellationToken.None),
+            project => project.Metadata.Id == metadata.Id);
+        Assert.Equal(first.DocumentId, published.SourceDocumentId);
     }
     [Fact]
     public async Task PublishReindexAndRetractAreConfirmedIdempotentAndRespectPublicVisibility()

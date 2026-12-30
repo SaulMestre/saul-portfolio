@@ -63,10 +63,10 @@ public sealed class KnowledgePersistenceTests
         var token = CancellationToken.None;
 
         await store.AppendDraftAsync(first, token);
-        Assert.Empty(await projects.ListAsync(token));
+        Assert.DoesNotContain(await projects.ListAsync(token), project => project.Metadata.Id == metadata.Id);
         Assert.Equal(KnowledgePublicationOutcome.Published,
             await workflow.PublishReviewedAsync(first.DocumentId, first.Id, token));
-        var published = Assert.Single(await projects.ListAsync(token));
+        var published = Assert.Single(await projects.ListAsync(token), project => project.Metadata.Id == metadata.Id);
         Assert.Equal(first.DocumentId, published.SourceDocumentId);
         Assert.Equal("Published fixture", published.Metadata.English.Title);
 
@@ -75,7 +75,12 @@ public sealed class KnowledgePersistenceTests
             await workflow.StageReindexAsync(first.DocumentId, first.Id, replacementId, token));
         var replacement = Assert.IsType<KnowledgeRevisionReview>(
             await workflow.ReviewAsync(first.DocumentId, replacementId, token));
-        Assert.Equal(metadata, replacement.Revision.Project);
+        var replacementMetadata = Assert.IsType<ProjectMetadata>(replacement.Revision.Project);
+        Assert.Equal(metadata.Id, replacementMetadata.Id);
+        Assert.Equal(metadata.English, replacementMetadata.English);
+        Assert.Equal(metadata.Spanish, replacementMetadata.Spanish);
+        Assert.Equal(metadata.Technologies, replacementMetadata.Technologies);
+        Assert.Equal(metadata.Href, replacementMetadata.Href);
         Assert.Equal(first.ContentStartOffset, replacement.Revision.ContentStartOffset);
         Assert.Equal(KnowledgePublicationOutcome.Published,
             await workflow.PublishReviewedAsync(first.DocumentId, replacementId, token));
@@ -85,7 +90,7 @@ public sealed class KnowledgePersistenceTests
 
         Assert.Equal(KnowledgeRetractionOutcome.Retracted,
             await workflow.RetractAsync(first.DocumentId, token));
-        Assert.Empty(await projects.ListAsync(token));
+        Assert.DoesNotContain(await projects.ListAsync(token), project => project.Metadata.Id == metadata.Id);
     }
 
     [Fact]

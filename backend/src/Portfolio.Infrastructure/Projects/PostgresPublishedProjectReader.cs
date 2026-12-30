@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Pgvector.EntityFrameworkCore;
 using Portfolio.Application.Projects;
 using Portfolio.Domain.Knowledge;
 using Portfolio.Infrastructure.Knowledge.Persistence;
@@ -13,7 +14,7 @@ public sealed class PostgresPublishedProjectReader(NpgsqlDataSource dataSource) 
     {
         cancellationToken.ThrowIfCancellationRequested();
         var options = new DbContextOptionsBuilder<PortfolioDbContext>()
-            .UseNpgsql(dataSource)
+            .UseNpgsql(dataSource, options => options.UseVector())
             .Options;
         await using var context = new PortfolioDbContext(options);
         var rows = await context.Database.SqlQuery<PublishedProjectRow>($"""
