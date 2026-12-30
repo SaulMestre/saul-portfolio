@@ -65,6 +65,20 @@ function confirmAction(label: string) {
 }
 
 describe("AdminDocumentActions", () => {
+  it.each([
+    ["en", "Upload new version", "Reindex document"],
+    ["es", "Subir nueva versión", "Reindexar documento"],
+  ] as const)("links to a new version of the same document (%s)", (locale, upload, reindex) => {
+    mockSession.locale = locale;
+    renderActions({ approvedAt: "2026-12-07T13:00:00Z", isPublished: true });
+
+    expect(screen.getByRole("link", { name: upload }).getAttribute("href")).toBe(
+      `/${locale}/admin/documents/new?documentId=${documentId}`,
+    );
+    expect(screen.getByRole("button", { name: reindex })).toBeTruthy();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it("moves focus into confirmation and restores it when cancelled with Escape", () => {
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
     const trigger = screen.getByRole("button", { name: "Publish revision" });
@@ -163,7 +177,7 @@ describe("AdminDocumentActions", () => {
     );
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
 
     expect((await screen.findByRole("status")).textContent).toContain(
       "A new draft is ready. The current published revision remains active until you publish the draft.",
@@ -173,7 +187,7 @@ describe("AdminDocumentActions", () => {
     );
     expect(mockFetch).toHaveBeenCalledOnce();
     expect(
-      (screen.getByRole("button", { name: "Stage reindex" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "Reindex document" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(mockRefresh).not.toHaveBeenCalled();
   });
@@ -232,13 +246,13 @@ describe("AdminDocumentActions", () => {
   it("shows a safe error for malformed success responses and network failures", async () => {
     mockFetch.mockResolvedValue(new Response("{", { status: 200 }));
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "The operation could not be completed.",
     );
 
     mockFetch.mockRejectedValue(new TypeError("synthetic network failure"));
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toContain(
         "The document service is unavailable.",
@@ -249,7 +263,7 @@ describe("AdminDocumentActions", () => {
   it("uses the failure message for malformed errors and unknown outcome codes", async () => {
     mockFetch.mockResolvedValue(new Response("{", { status: 409 }));
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "The operation could not be completed.",
     );
@@ -257,7 +271,7 @@ describe("AdminDocumentActions", () => {
     mockFetch.mockResolvedValue(
       new Response(JSON.stringify({ code: "unexpected_outcome" }), { status: 409 }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "The operation could not be completed.",
     );
@@ -269,7 +283,7 @@ describe("AdminDocumentActions", () => {
       new Response(JSON.stringify({ code: "reindex_staged", documentId }), { status: 201 }),
     );
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "The document service is unavailable.",
     );
@@ -280,7 +294,7 @@ describe("AdminDocumentActions", () => {
         { status: 201 },
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     await screen.findByRole("status");
     const firstKey = new Headers(mockFetch.mock.calls[0][1]?.headers).get("Idempotency-Key");
     const retryKey = new Headers(mockFetch.mock.calls[1][1]?.headers).get("Idempotency-Key");
@@ -312,9 +326,9 @@ describe("AdminDocumentActions", () => {
       (screen.getByRole("button", { name: "Publish revision" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(
-      (screen.getByRole("button", { name: "Stage reindex" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "Reindex document" }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
@@ -334,9 +348,9 @@ describe("AdminDocumentActions", () => {
     );
     renderActions({ approvedAt: "2026-12-07T13:00:00Z" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Stage reindex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reindex document" }));
     await screen.findByRole("status");
 
     const firstOptions = mockFetch.mock.calls[0][1];
@@ -375,7 +389,7 @@ describe("AdminDocumentActions", () => {
     renderActions();
 
     expect(screen.queryByRole("button", { name: "Publish revision" })).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Stage reindex" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reindex document" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Retract document" })).toBeNull();
   });
 });

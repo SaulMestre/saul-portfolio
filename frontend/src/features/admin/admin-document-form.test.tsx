@@ -73,7 +73,7 @@ describe("AdminDocumentForm", () => {
     mockFetch.mockResolvedValue(
       new Response(
         JSON.stringify({
-          documentId: "a7fd73f0-98d9-ead9-0ab6-f57909af051e",
+          documentId: "7eb7d7a2-22f1-46c9-94dd-ff73f5125ae9",
           revisionId: "98c61a1c-c78d-d262-75cd-5cab839b28d3",
           code: "imported",
         }),
@@ -86,12 +86,14 @@ describe("AdminDocumentForm", () => {
       target: { value: "owner-upload" },
     });
     chooseFile();
-    fireEvent.submit(screen.getByRole("button", { name: "Import document" }).closest("form")!);
+    expect(screen.getByRole("heading", { name: "Upload new version" })).toBeTruthy();
+    expect(screen.getByText(/published version remains available/)).toBeTruthy();
+    fireEvent.submit(screen.getByRole("button", { name: "Upload new version" }).closest("form")!);
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledOnce();
       expect(mockPush).toHaveBeenCalledWith(
-        "/en/admin/documents/a7fd73f0-98d9-ead9-0ab6-f57909af051e/revisions/98c61a1c-c78d-d262-75cd-5cab839b28d3",
+        "/en/admin/documents/7eb7d7a2-22f1-46c9-94dd-ff73f5125ae9/revisions/98c61a1c-c78d-d262-75cd-5cab839b28d3",
       );
     });
     const [, options] = mockFetch.mock.calls[0];
@@ -101,6 +103,9 @@ describe("AdminDocumentForm", () => {
     });
     expect(options?.credentials).toBe("include");
     expect(options?.body).toBeInstanceOf(FormData);
+    expect((options?.body as FormData).get("documentId")).toBe(
+      "7eb7d7a2-22f1-46c9-94dd-ff73f5125ae9",
+    );
   });
 
   it("prevents duplicate submissions while the request is pending", async () => {

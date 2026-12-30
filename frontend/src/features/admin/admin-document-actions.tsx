@@ -169,6 +169,13 @@ export function AdminDocumentActions({
     <section aria-label={copy.adminLifecycleActions} className="ui-card space-y-4">
       <h3 className="text-lg font-semibold">{copy.adminLifecycleActions}</h3>
       <div className="flex flex-wrap gap-3">
+        <Link
+          className="ui-action"
+          data-variant="secondary"
+          href={`/${locale}/admin/documents/new?documentId=${documentId}`}
+        >
+          {copy.adminUploadRevision}
+        </Link>
         {!isPublished ? (
           <button
             className="ui-action"
