@@ -2,6 +2,9 @@ using Portfolio.Domain.Knowledge;
 
 namespace Portfolio.Application.Knowledge;
 
+public sealed class ProjectIdConflictException(Exception innerException)
+    : InvalidOperationException("The project identifier is already published.", innerException);
+
 // Operator capability only; never register it in a public transport.
 public interface IKnowledgeDocumentStore
 {

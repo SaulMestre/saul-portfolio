@@ -9,11 +9,13 @@ The application is the authority for selection/validation; React is a renderer, 
 
 | Kind | Data | UI |
 |---|---|---|
-| projectList | Existing ProjectListResult, at most five published items | Inline cards; expand list/detail |
+| projectList | Existing ProjectListResult, at most 12 published items (amendment; currently five) | Inline cards; expand list/detail |
 | projectDetail | Existing PublicProjectDetail | Inline summary; expanded detail |
-| technologies | {projects: array of at most five {projectId, title, technologies}} using canonical existing project technology values/limits | Accessible technology list, optional project detail action |
+| technologies | {projects: array of at most 12 (amendment; currently five) {projectId, title, technologies}} using canonical existing project technology values/limits | Accessible technology list, optional project detail action |
 
-A model may propose only kind/canonical project identifiers, never data or rendering code. Backend checks allowed scope, grounded association or explicit supported catalog query, publication, locale, bounds, and resolves approved data via ProjectQueries. Candidate IDs not in the allowed set cause omission. No HTML/JS/JSX/CSS, arbitrary component/module names, URLs, external fetch or MCP tool calls from the model. Detail navigation uses existing approved read-only project query/endpoint/tool and revalidates publication; missing detail shows localized safe state.
+A model may propose only kind/canonical project identifiers, never data or rendering code. Backend checks allowed scope, grounded association or explicit supported catalog query, publication, locale, bounds, and resolves approved data via the shared asynchronous ProjectQueries. ProjectQueries merges active document-backed projects from the restricted published-project reader with the legacy static catalog; published documents take precedence for matching IDs. Candidate IDs not in the allowed set cause omission. No HTML/JS/JSX/CSS, arbitrary component/module names, URLs, external fetch or MCP tool calls from the model. Detail navigation uses the existing approved read-only project query/endpoint/tool and revalidates publication; missing detail shows localized safe state.
+
+Document-backed cards are defined by the [project frontmatter contract](project-frontmatter.md). They become eligible for every channel only after explicit knowledge publication. Drafts and retracted revisions are not project catalog entries; a configured published-reader error must not silently return stale static data.
 
 ## Shared rendering
 

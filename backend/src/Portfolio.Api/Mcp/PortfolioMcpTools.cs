@@ -18,7 +18,7 @@ public sealed class PortfolioMcpTools(ProjectQueries queries, PublishedKnowledge
         UseStructuredContent = true, OutputSchemaType = typeof(ProjectListResult))]
     [McpMeta("ui", JsonValue = """{"resourceUri":"ui://portfolio/projects.html"}""")]
     [Description("List approved public software projects in English or Spanish. Use this to discover project identifiers before requesting details.")]
-    public CallToolResult List(
+    public async Task<CallToolResult> List(
         [Description("Language code: en for English or es for Spanish."), Required, StringLength(2)] string locale,
         CancellationToken cancellationToken)
     {
@@ -28,14 +28,22 @@ public sealed class PortfolioMcpTools(ProjectQueries queries, PublishedKnowledge
             return Error("Invalid locale. Choose en or es.");
         }
 
-        return Success(queries.List(locale));
+        try
+        {
+            return Success(await queries.ListAsync(locale, cancellationToken));
+        }
+        catch (Exception exception) when (
+            exception is Npgsql.NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            return Error("Project catalog unavailable.");
+        }
     }
 
     [McpServerTool(Name = "get_project_details", Title = "Get portfolio project details",
         ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false,
         UseStructuredContent = true, OutputSchemaType = typeof(PublicProjectDetail))]
     [Description("Read approved project details and technologies by identifier. Only published portfolio projects are available.")]
-    public CallToolResult Get(
+    public async Task<CallToolResult> Get(
         [Description("Language code: en for English or es for Spanish."), Required, StringLength(2)] string locale,
         [Description("Project identifier returned by list_projects."), Required, StringLength(64)] string project_id,
         CancellationToken cancellationToken)
@@ -46,8 +54,16 @@ public sealed class PortfolioMcpTools(ProjectQueries queries, PublishedKnowledge
             return Error("Invalid project query.");
         }
 
-        var project = queries.Get(project_id, locale);
-        return project is null ? Error("Project not found.") : Success(project);
+        try
+        {
+            var project = await queries.GetAsync(project_id, locale, cancellationToken);
+            return project is null ? Error("Project not found.") : Success(project);
+        }
+        catch (Exception exception) when (
+            exception is Npgsql.NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            return Error("Project catalog unavailable.");
+        }
     }
 
     [McpServerTool(Name = "search_knowledge", Title = "Search published portfolio knowledge",

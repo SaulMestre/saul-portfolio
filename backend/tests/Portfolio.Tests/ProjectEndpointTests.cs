@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Portfolio.Application.Projects;
 using Xunit;
 
@@ -45,5 +46,25 @@ public sealed class ProjectEndpointTests(WebApplicationFactory<Program> factory)
         using var client = factory.CreateClient();
         using var response = await client.GetAsync("/api/portfolio/projects/unknown?locale=en");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfiguredReaderFailureReturnsServiceUnavailable()
+    {
+        using var configured = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.AddSingleton<IPublishedProjectReader>(
+                    new FailingPublishedProjectReader())));
+        using var client = configured.CreateClient();
+
+        using var response = await client.GetAsync("/api/portfolio/projects?locale=en");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    private sealed class FailingPublishedProjectReader : IPublishedProjectReader
+    {
+        public Task<IReadOnlyList<PublishedProject>> ListAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Synthetic published project read failure.");
     }
 }

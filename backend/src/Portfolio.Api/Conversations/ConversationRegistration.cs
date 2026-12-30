@@ -1,12 +1,13 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
 using Portfolio.Application.Knowledge;
 using Portfolio.Application.Projects;
-using Portfolio.Infrastructure.Conversations;
 using Portfolio.Infrastructure.Ai.Gemini;
+using Portfolio.Infrastructure.Conversations;
 using Portfolio.Infrastructure.Knowledge;
-using Npgsql;
+using Portfolio.Infrastructure.Projects;
 
 namespace Portfolio.Api.Conversations;
 
@@ -136,6 +137,8 @@ public static class ConversationRegistration
         services.AddSingleton<IPublishedKnowledgeReader>(provider => new PostgresPublishedKnowledgeReader(
             provider.GetRequiredKeyedService<NpgsqlDataSource>(PublishedKnowledgeDataSource)));
         services.AddSingleton<ISemanticPublishedKnowledgeReader>(provider => new PostgresSemanticKnowledgeReader(
+            provider.GetRequiredKeyedService<NpgsqlDataSource>(PublishedKnowledgeDataSource)));
+        services.AddSingleton<IPublishedProjectReader>(provider => new PostgresPublishedProjectReader(
             provider.GetRequiredKeyedService<NpgsqlDataSource>(PublishedKnowledgeDataSource)));
     }
 }

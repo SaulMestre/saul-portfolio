@@ -11,6 +11,7 @@ public enum KnowledgePublicationOutcome
     ApprovalRejected,
     IndexingRejected,
     PublicationRejected,
+    ProjectIdConflict,
     Published
 }
 
@@ -67,9 +68,16 @@ public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store, IKn
             return KnowledgePublicationOutcome.IndexingRejected;
         }
 
-        return await store.PublishAsync(documentId, revisionId, cancellationToken)
-            ? KnowledgePublicationOutcome.Published
-            : KnowledgePublicationOutcome.PublicationRejected;
+        try
+        {
+            return await store.PublishAsync(documentId, revisionId, cancellationToken)
+                ? KnowledgePublicationOutcome.Published
+                : KnowledgePublicationOutcome.PublicationRejected;
+        }
+        catch (ProjectIdConflictException)
+        {
+            return KnowledgePublicationOutcome.ProjectIdConflict;
+        }
     }
 
     // Reindex into a new immutable revision rather than modifying live chunks.
@@ -85,7 +93,7 @@ public sealed class KnowledgeDocumentWorkflow(IKnowledgeDocumentStore store, IKn
 
         var source = review.Revision;
         var replacement = new KnowledgeRevision(documentId, replacementRevisionId, source.Title,
-            source.Locale, source.SourceReference, source.Content);
+            source.Locale, source.SourceReference, source.Content, source.Project, source.ContentStartOffset);
         return await store.AppendDraftAsync(replacement, cancellationToken);
     }
 

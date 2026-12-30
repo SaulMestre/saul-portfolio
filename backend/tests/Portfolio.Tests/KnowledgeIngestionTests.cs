@@ -94,4 +94,40 @@ public sealed class KnowledgeIngestionTests
         Assert.All(chunks, chunk => Assert.False(string.IsNullOrWhiteSpace(chunk.Passage)));
         KnowledgeChunk.ValidateIndex(content, chunks);
     }
+
+    [Fact]
+    public async Task ChunksOnlyTheKnowledgeBodyForProjectDocuments()
+    {
+        var content = ProjectDocument("""
+            ---
+            project:
+              id: body-offset
+              title:
+                en: Body Offset
+                es: Desplazamiento
+              summary:
+                en: Summary
+                es: Resumen
+              detail:
+                en: Detail
+                es: Detalle
+              technologies:
+                - .NET
+            ---
+
+            # Searchable body
+            """);
+        var request = new KnowledgeImportRequest(
+            Guid.NewGuid(), Guid.NewGuid(), "Synthetic", "en", "synthetic", "project.md");
+        using var input = Bytes(content);
+        var revision = await KnowledgeDocumentImport.ReadAsync(request, input, CancellationToken.None);
+
+        var chunks = KnowledgeChunker.Split(revision, CancellationToken.None);
+
+        Assert.All(chunks, chunk => Assert.True(chunk.StartOffset >= revision.ContentStartOffset));
+        Assert.DoesNotContain("project:", string.Concat(chunks.Select(chunk => chunk.Passage)));
+        KnowledgeChunk.ValidateIndex(revision.Content, chunks, revision.ContentStartOffset);
+    }
+
+    private static string ProjectDocument(string value) => value.ReplaceLineEndings("\n");
 }

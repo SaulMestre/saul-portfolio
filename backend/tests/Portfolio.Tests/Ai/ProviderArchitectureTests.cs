@@ -18,11 +18,20 @@ public sealed class ProviderArchitectureTests
     [Theory]
     [InlineData("Domain")]
     [InlineData("Application")]
-    public void DomainAndApplicationHaveNoPackageReferences(string project)
+    public void PackageReferencesRespectTheProviderBoundary(string project)
     {
         var path = Path.Combine(BackendDirectory(), "src", $"Portfolio.{project}", $"Portfolio.{project}.csproj");
+        var packages = XDocument.Load(path).Descendants("PackageReference").ToArray();
 
-        Assert.Empty(XDocument.Load(path).Descendants("PackageReference"));
+        if (project == "Domain")
+        {
+            Assert.Empty(packages);
+            return;
+        }
+
+        var package = Assert.Single(packages);
+        Assert.Equal("YamlDotNet", package.Attribute("Include")?.Value);
+        Assert.Equal("18.1.2", package.Attribute("Version")?.Value);
     }
 
     [Theory]

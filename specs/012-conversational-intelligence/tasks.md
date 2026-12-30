@@ -109,6 +109,45 @@ description: "Test-first implementation tasks for conversational intelligence an
 - [ ] T052 With separate owner permission only, smoke-test actual compatible MCP host and optional ingress/real model using synthetic prompts; record host/version and limits, omit unsupported streaming capability if unverified; update `specs/012-conversational-intelligence/quickstart.md`. Otherwise explicitly report not run (FR-008, FR-009, FR-013).
 - [X] T053 Present coherent implementation PR with actual green required checks and owner-review gates; no automatic merge/deploy. Update feature task statuses only where verified in `specs/012-conversational-intelligence/tasks.md`.
 
+## Phase 8: Amendment - Project cards from published documents (US2, FR-014, SC-006)
+
+**Status**: owner-approved; implementation in progress after T054.
+
+**Independent test**: Import a synthetic project document, confirm no card; publish, and the same card appears in HTTP, MCP and chat without a rebuild or restart; retract, and it disappears.
+
+### Gate
+
+- [X] T054 [US2] Record owner approval of the amendment (spec, plan, YamlDotNet dependency, migration, view and grant) in `specs/012-conversational-intelligence/plan.md`.
+- [X] T055 [US2] Add and audit the approved YamlDotNet version in `backend/src/Portfolio.Application/Portfolio.Application.csproj` and update the affected `packages.lock.json` files.
+
+### Tests first
+
+- [X] T056 [P] [US2] Add parser cases per `contracts/project-frontmatter.md` in new `backend/tests/Portfolio.Tests/ProjectFrontmatterTests.cs`, including limits, duplicate keys and documents without a `project` block.
+- [X] T057 [P] [US2] Add body-only chunking and coverage-validation cases in `backend/tests/Portfolio.Tests/KnowledgeIngestionTests.cs` and `KnowledgeDomainTests.cs` (same directory).
+- [X] T058 [P] [US2] Add `invalid_project_metadata` (no draft stored) and `project_id_conflict` cases in `backend/tests/Portfolio.Tests/AdminKnowledgeImportEndpointTests.cs` and `AdminKnowledgeLifecycleIntegrationTests.cs` (same directory).
+- [X] T059 [P] [US2] Add publish, republish, retract, reindex, duplicate-ID and reader-permission cases against isolated PostgreSQL in `backend/tests/Portfolio.Tests/KnowledgePersistenceTests.cs`.
+- [X] T060 [P] [US2] Add merge, precedence, ordering, unconfigured fallback, failing reader and 50-project bound cases in `backend/tests/Portfolio.Tests/ProjectCatalogTests.cs` and `ProjectEndpointTests.cs` (same directory).
+- [X] T061 [P] [US2] Add chat eligibility cases (cited source document, title mention, retracted project) and the 12-project presentation limit (12 accepted, 13 rejected) in `backend/tests/Portfolio.Tests/Conversations/ConversationPresentationTests.cs`.
+- [X] T062 [P] [US2] Add localized error cases in `frontend/src/features/admin/admin-document-form.test.tsx` and `admin-document-actions.test.tsx` (same directory).
+
+### Implementation
+
+- [X] T063 [US2] Implement bounded parsing in new `backend/src/Portfolio.Application/Knowledge/ProjectFrontmatter.cs` using `data-model.md` `ProjectMetadata` and `ProjectRules`; integrate with `KnowledgeDocumentImport.cs` (same directory) and `backend/src/Portfolio.Api/Administration/AdminKnowledgeImportEndpoints.cs`.
+- [X] T064 [US2] Carry `data-model.md` `KnowledgeRevision.ProjectMetadata` through `backend/src/Portfolio.Domain/Knowledge/KnowledgeRevision.cs` and reindexing; index only the body in `KnowledgeChunker.cs` and validate it in `KnowledgeChunk.cs`.
+- [X] T065 [US2] Add the revision metadata, active project ID, unique index and `knowledge.published_projects` view (`data-model.md` `PublishedProject`) through an EF migration in `backend/src/Portfolio.Infrastructure/Knowledge/Persistence/`.
+- [X] T066 [US2] Persist, publish and retract metadata atomically in `backend/src/Portfolio.Infrastructure/Knowledge/PostgresKnowledgeDocumentStore.cs`; map the unique violation to `project_id_conflict` through `KnowledgeDocumentWorkflow.cs` and `AdminKnowledgeLifecycleEndpoints.cs` instead of `admin_unavailable`.
+- [X] T067 [US2] Update the grant and expected migration count in `scripts/verify_knowledge_database.sh` and add assertions in `backend/database/knowledge/tests/verify.sql`.
+- [X] T068 [US2] Add the published-project port in `backend/src/Portfolio.Application/Projects/` and its adapter in `backend/src/Portfolio.Infrastructure/Projects/`; make `ProjectQueries.cs` asynchronous and merged, and register it on the read-only data source in `backend/src/Portfolio.Api/Program.cs` and `Conversations/ConversationRegistration.cs`.
+- [X] T069 [US2] Adapt consumers: `backend/src/Portfolio.Api/Projects/ProjectEndpoints.cs` (503 on reader failure, plus `openapi.json`), `Mcp/PortfolioMcpTools.cs`, `backend/src/Portfolio.Application/Knowledge/PublishedKnowledgeAccess.cs` and `Conversations/ConversationPresentation.cs` (raise `MaximumProjects` to 12) with `ConversationService.cs`.
+- [X] T070 [US2] Add both error messages in `frontend/src/features/admin/admin-document-form.tsx`, `admin-document-actions.tsx` and `frontend/src/localization/messages.ts`.
+
+### Validation
+
+- [X] T071 [US2] Document the frontmatter format and the hosted order (migration, grant, code) in `docs/architecture.md` and the knowledge operations documentation under `docs/`.
+- [ ] T072 [US2] Run the full backend suite with isolated PostgreSQL, coverage, frontend checks and the `quickstart.md` amendment scenarios; record actual results in `specs/012-conversational-intelligence/quickstart.md`.
+
+**Order**: T054 -> T055 -> T056–T062 -> T063 -> T064 -> T065 -> T066 -> T067 -> T068 -> T069 -> T070 -> T071 -> T072. Tests and implementation ship in one coherent PR.
+
 ## Dependencies & Execution Order
 
 - Setup T001–T003 -> Foundation T004–T009 -> US1 T010–T016 -> US2 T017–T028 -> US3 T029–T034 -> US4 T035–T047 -> Polish T048–T053.

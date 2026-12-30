@@ -1,7 +1,7 @@
 -- Exercise actual PostgreSQL constraints and the pgvector extension.
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 5
+    IF (SELECT count(*) FROM public."__EFMigrationsHistory") <> 6
        OR (SELECT extversion FROM pg_extension WHERE extname = 'vector') IS DISTINCT FROM '0.8.7'
        OR current_setting('server_version_num')::integer / 10000 <> 18 THEN
         RAISE EXCEPTION 'Unexpected migration or database version';
@@ -12,6 +12,25 @@ BEGIN
     IF (SELECT count(*) FROM knowledge.published_chunks) <> 1 THEN
         RAISE EXCEPTION 'Published revision was not preserved during reapplication';
     END IF;
+    UPDATE knowledge.revisions
+    SET project_metadata = '{"id":"sample-project","english":{"title":"Sample project","summary":"Summary","detail":"Detail"},"spanish":{"title":"Proyecto de ejemplo","summary":"Resumen","detail":"Detalle"},"technologies":["PostgreSQL"],"href":null}'::jsonb,
+        content_start_offset = 1
+    WHERE id = '10000000-0000-0000-0000-000000000001';
+    UPDATE knowledge.documents
+    SET active_project_id = 'sample-project'
+    WHERE id = '00000000-0000-0000-0000-000000000001';
+    IF (SELECT count(*) FROM knowledge.published_projects) <> 1
+       OR (SELECT source_document_id FROM knowledge.published_projects LIMIT 1)
+          IS DISTINCT FROM '00000000-0000-0000-0000-000000000001'::uuid THEN
+        RAISE EXCEPTION 'Published project projection is invalid';
+    END IF;
+    BEGIN
+        UPDATE knowledge.documents
+        SET active_project_id = 'sample-project'
+        WHERE id = '00000000-0000-0000-0000-000000000002';
+        RAISE EXCEPTION 'Duplicate active project identifier unexpectedly succeeded';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
 
     IF (SELECT count(*) FROM knowledge.documents WHERE has_ever_been_published) <> 2
        OR (SELECT has_ever_been_published FROM knowledge.documents
@@ -102,7 +121,7 @@ END $$;
 -- Only these views are granted to the non-owner read role.
 CREATE ROLE knowledge_test_reader NOLOGIN;
 GRANT USAGE ON SCHEMA knowledge TO knowledge_test_reader;
-GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings TO knowledge_test_reader;
+GRANT SELECT ON knowledge.published_chunks, knowledge.published_embeddings, knowledge.published_projects TO knowledge_test_reader;
 -- Administrative records are isolated from the published knowledge reader.
 DO $$
 BEGIN
@@ -124,6 +143,9 @@ BEGIN
        OR EXISTS (SELECT 1 FROM knowledge.published_chunks
                   WHERE id = '20000000-0000-0000-0000-000000000003') THEN
         RAISE EXCEPTION 'Private or draft content visible';
+    END IF;
+    IF (SELECT count(*) FROM knowledge.published_projects) <> 1 THEN
+        RAISE EXCEPTION 'Published project is unavailable to the reader';
     END IF;
     IF (SELECT count(*) FROM knowledge.published_chunks
         WHERE lexical_document @@ plainto_tsquery('pg_catalog.simple', 'architecture')) <> 1
@@ -147,6 +169,9 @@ BEGIN
         RAISE EXCEPTION 'Reader directly accessed original content';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
+    IF NOT has_table_privilege(current_user, 'knowledge.published_projects', 'SELECT') THEN
+        RAISE EXCEPTION 'Reader cannot read the published project view';
+    END IF;
     BEGIN
         UPDATE knowledge.documents SET published_revision_id = NULL;
         RAISE EXCEPTION 'Reader wrote publication state';

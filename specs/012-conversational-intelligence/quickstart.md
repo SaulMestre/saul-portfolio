@@ -4,6 +4,19 @@
 
 The owner-approved Feature 012 implementation was merged in PR #52 on 2026-12-29. Required CI passed on both the PR head (`f64ccb9d8af820508d1b6444b00134e94a67121f`) and merge commit `b2f9546adb6e7b76949a773d7a9af8a80bc8cb86`. This records code and CI status, not a deployment.
 
+## Project-frontmatter amendment
+
+The owner approved implementation on 2026-12-30. The following scenarios are implemented and must still be run against isolated PostgreSQL before a hosted rollout.
+
+Use a synthetic Markdown fixture matching [project-frontmatter.md](contracts/project-frontmatter.md):
+
+1. Import a valid fixture and verify it creates only a draft; project list/detail HTTP, MCP and conversation presentation must not expose it yet.
+2. Publish the draft and verify the same localized card is returned by HTTP, MCP and conversation presentation without changing application code or rebuilding.
+3. Retract it and verify list, detail and presentation no longer expose it. The previous/current static fallback behavior must remain as specified.
+4. Import ordinary Markdown and `.txt` documents without a project block; verify they remain importable knowledge documents and do not create cards.
+5. Import malformed or invalid project metadata; verify `invalid_project_metadata` is returned and no draft is persisted. Attempt to publish a second active document with the same project ID and verify publication is rejected without disturbing the current card.
+6. Run migration, read-role permission, parser-boundary, publication atomicity, retraction, HTTP/MCP and conversation integration tests against the isolated PostgreSQL fixture before any hosted migration.
+
 ## Validation scenarios
 
 Use synthetic published projects to validate: initial project question -> contextual follow-up -> explicit topic switch -> reference to a topic older than six turns -> reset; inspect source groups; desktop inline view and detail panel plus narrow keyboard flow; invalid view text fallback; MCP read-only search/fetch and no-App fallback; fake 429/503/configuration/timeout, cancellation and duplicate retry; old/new JSON and optional stream parity.
@@ -54,3 +67,20 @@ The local PostgreSQL-dependent tests and coverage limitation were resolved by th
 1. Deploy with `Conversation:StreamingEnabled` unset. The chat uses JSON.
 2. With separate owner permission, enable it on a preview and send a synthetic question.
 3. Confirm that the three progress events arrive at different times. If they arrive together, the ingress buffers them: disable the setting and record it here.
+
+## Amendment local verification record (2026-12-30, Windows)
+
+| Command/check | Result |
+|---|---|
+| `dotnet build backend/Portfolio.slnx --configuration Release --no-restore` | Passed without warnings |
+| `dotnet test backend/Portfolio.slnx --no-build --no-restore --configuration Release` with the four PostgreSQL-backed classes excluded | Passed; 441 tests |
+| `npm --prefix frontend run lint` and `npm --prefix frontend run typecheck` | Passed |
+| `npm --prefix frontend run test:coverage` | Passed; 487 tests; all four aggregate frontend metrics remain above 85% |
+| `npm --prefix frontend run build` and `npm --prefix frontend run build:mcp` | Passed |
+| Changed-file Prettier and .NET format verification | Passed |
+| `python scripts/verify_spec_kit.py` and `git diff --check` | Passed |
+| `scripts/verify_knowledge_database.sh -- ...` | Not run: Docker is unavailable on this machine; PostgreSQL migration, permission and lifecycle tests remain required in CI or an isolated Docker-capable environment |
+
+The repository-wide frontend `format:check` also reports 51 pre-existing files
+outside this amendment. Every changed frontend file passes the locked Prettier
+version.

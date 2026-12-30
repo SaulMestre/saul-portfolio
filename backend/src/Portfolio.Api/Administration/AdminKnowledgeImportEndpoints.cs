@@ -121,6 +121,10 @@ public static class AdminKnowledgeImportEndpoints
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_encoding");
         }
+        catch (InvalidProjectMetadataException)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid_project_metadata");
+        }
         catch (ArgumentException)
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_document");

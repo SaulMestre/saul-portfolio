@@ -22,3 +22,28 @@ Reviewed main at `715fa5ab0fffd43948b0c921d08eaa65aa02d3d0`, Features 006, 010, 
 - Verify optional response streaming across existing proxy and deployment ingress before advertising it; no live calls or configuration changes in planning.
 - Evaluation thresholds are proposed, no baseline has been executed.
 - Versioned wire schemas below are proposed contract decisions; implement tests before code and maintain Feature 010 v1 behavior.
+
+## Document-driven project-card amendment (2026-12-29)
+
+| Decision | Evidence and rationale | Alternatives rejected |
+|---|---|---|
+| Put structured card metadata in optional Markdown YAML frontmatter | The admin import already accepts Markdown documents and stores an immutable revision. One document can carry both Spanish and English fields while retaining ordinary prose for knowledge retrieval. The user's confirmed requirement is one bilingual project document. | A separate project upload/form duplicates content; editing a source catalog requires a code release for each project. |
+| Parse and validate at import; retain raw source and revision metadata | Import is the earliest place to reject malformed present metadata before creating a draft. Keep original content and hash for administration/audit; store the validated value with the immutable revision so publish/retract is explicit and repeatable. Files without a `project` block remain normal knowledge; `.txt` remains supported without card metadata. | Inferring card fields from prose is not deterministic; making every imported document a project violates normal-document behavior. |
+| Keep frontmatter out of searchable passages | The metadata has a dedicated validated projection and should not be surfaced to the model as YAML evidence. Chunk only the body, while preserving the original revision content and UTF-16 offsets by treating the body as an indexed source segment. | Indexing YAML risks exposing parser syntax and duplicates the card's structured source. |
+| Publish through an additive PostgreSQL projection | Current document publication is explicit and revisions are immutable. Store metadata on the revision, add an active project ID to the owning document, and expose only a security-barrier view joining the published revision. The current public reader uses a separate restricted database data source, so grant it view-only access. | Parsing only the static catalog or reading drafts violates no-code updates or publication-only access. |
+| Share one asynchronous project query across consumers | `ProjectQueries` currently reads the static `IProjectCatalog`; HTTP, MCP and conversation presentation depend on it. Extend the application query to merge the published read port with the legacy static seed, with published values winning matching IDs. Preserve the seed when no published reader is configured; surface configured reader failures. | Separate website/chat/MCP queries would drift; silently falling back on a failed configured reader would return stale cards. |
+| Use a bounded YAML parser dependency, pending owner approval | The NuGet version lookup reported YamlDotNet 18.1.2 as latest stable on 2026-12-29. No parser dependency exists in the project and none has been added. Before implementation, confirm strict single-document parsing, duplicate/unknown-key rejection, size/depth limits and package compatibility; audit the package and pin it in the application project. | A hand-written YAML subset parser adds security and maintenance risk; accepting JSON only changes the agreed Markdown frontmatter format. |
+| Preserve client contracts and public-data boundaries | Existing public project DTOs, HTTP routes and MCP project tool schemas already transport cards. Only their server-side data source changes. The view and grants expose active metadata only; no draft content, user sessions, hidden prompts or arbitrary model data is included. | Adding public API fields or provider-generated card content is unnecessary and expands scope. |
+
+### Repository evidence
+
+- `KnowledgeDocumentImport.ReadAsync` accepts Markdown and text, while `KnowledgeRevision` retains the source text. `KnowledgeChunker.Split` currently indexes the entire revision and validates UTF-16 offsets; the amendment must add a tested body-offset path without weakening coverage validation.
+- `ApprovedProjectCatalog.Create()` is a static seed. `ProjectQueries` synchronously localizes it, and HTTP, MCP and `ConversationPresentationResolver` share those queries.
+- Publication is held on the knowledge document's active revision. `PostgresPublishedKnowledgeReader` uses a dedicated read-only data source and the `knowledge.published_chunks` view; the new public project view must follow that boundary.
+- Feature 006 already describes approved project data deriving from reviewed/published documents; this amendment aligns Feature 012's card source with that requirement.
+
+### Unresolved implementation gates
+
+- The owner approved the revised plan, YamlDotNet 18.1.2 and the additive schema/view/grant on 2026-12-30.
+- Strict parser behavior and safe limits are covered by deterministic unit tests using the approved package.
+- Isolated PostgreSQL tests are implemented. Hosted migration, grant, deployment and real project import still require separate owner-operated rollout steps.

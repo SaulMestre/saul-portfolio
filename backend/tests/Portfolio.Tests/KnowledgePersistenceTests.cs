@@ -1,10 +1,11 @@
 using System.Text;
 using Npgsql;
 using Portfolio.Application.Ai;
-using Portfolio.Tests.Ai;
 using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
 using Portfolio.Infrastructure.Knowledge;
+using Portfolio.Infrastructure.Projects;
+using Portfolio.Tests.Ai;
 using Xunit;
 
 namespace Portfolio.Tests;
@@ -30,6 +31,85 @@ public sealed class KnowledgePersistenceTests
 
     private static KnowledgeChunk Chunk(KnowledgeRevision revision) =>
         new(Guid.NewGuid(), 0, 0, revision.Content.Length, revision.Content);
+
+    private static KnowledgeRevision ProjectRevision(Guid documentId, ProjectMetadata metadata)
+    {
+        const string content = "---\nproject metadata\n---\nApproved searchable body.";
+        return new(
+            documentId,
+            Guid.NewGuid(),
+            "Synthetic project",
+            "en",
+            "synthetic",
+            content,
+            metadata,
+            content.IndexOf("Approved", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PublishedProjectFollowsRevisionPublicationAndRetraction()
+    {
+        await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        var store = new PostgresKnowledgeDocumentStore(operatorSource);
+        var projects = new PostgresPublishedProjectReader(readerSource);
+        var workflow = new KnowledgeDocumentWorkflow(store);
+        var metadata = new ProjectMetadata(
+            "published-fixture",
+            new("Published fixture", "Summary", "Detail"),
+            new("Proyecto publicado", "Resumen", "Detalle"),
+            [".NET"]);
+        var first = ProjectRevision(Guid.NewGuid(), metadata);
+        var token = CancellationToken.None;
+
+        await store.AppendDraftAsync(first, token);
+        Assert.Empty(await projects.ListAsync(token));
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(first.DocumentId, first.Id, token));
+        var published = Assert.Single(await projects.ListAsync(token));
+        Assert.Equal(first.DocumentId, published.SourceDocumentId);
+        Assert.Equal("Published fixture", published.Metadata.English.Title);
+
+        var replacementId = Guid.NewGuid();
+        Assert.Equal(2,
+            await workflow.StageReindexAsync(first.DocumentId, first.Id, replacementId, token));
+        var replacement = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(first.DocumentId, replacementId, token));
+        Assert.Equal(metadata, replacement.Revision.Project);
+        Assert.Equal(first.ContentStartOffset, replacement.Revision.ContentStartOffset);
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(first.DocumentId, replacementId, token));
+        var republished = Assert.IsType<KnowledgeRevisionReview>(
+            await workflow.ReviewAsync(first.DocumentId, replacementId, token));
+        Assert.True(republished.IsPublished);
+
+        Assert.Equal(KnowledgeRetractionOutcome.Retracted,
+            await workflow.RetractAsync(first.DocumentId, token));
+        Assert.Empty(await projects.ListAsync(token));
+    }
+
+    [Fact]
+    public async Task DuplicateActiveProjectIdReturnsAStablePublicationConflict()
+    {
+        await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        var store = new PostgresKnowledgeDocumentStore(operatorSource);
+        var workflow = new KnowledgeDocumentWorkflow(store);
+        var metadata = new ProjectMetadata(
+            "duplicate-fixture",
+            new("First", "Summary", "Detail"),
+            new("Primero", "Resumen", "Detalle"),
+            ["React"]);
+        var first = ProjectRevision(Guid.NewGuid(), metadata);
+        var second = ProjectRevision(Guid.NewGuid(), metadata);
+        var token = CancellationToken.None;
+
+        await store.AppendDraftAsync(first, token);
+        await store.AppendDraftAsync(second, token);
+        Assert.Equal(KnowledgePublicationOutcome.Published,
+            await workflow.PublishReviewedAsync(first.DocumentId, first.Id, token));
+        Assert.Equal(KnowledgePublicationOutcome.ProjectIdConflict,
+            await workflow.PublishReviewedAsync(second.DocumentId, second.Id, token));
+    }
 
     [Fact]
     public async Task PublicationIsAtomicAndOnlyActivePassagesAreReadable()

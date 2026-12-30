@@ -34,9 +34,13 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         documents.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         documents.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         documents.Property(x => x.PublishedRevisionId).HasColumnName("published_revision_id");
+        documents.Property(x => x.ActiveProjectId).HasColumnName("active_project_id");
         documents.Property(x => x.HasEverBeenPublished).HasColumnName("has_ever_been_published").HasDefaultValue(false);
         documents.Property(x => x.PublicationReady).HasColumnName("publication_ready")
             .HasComputedColumnSql("CASE WHEN published_revision_id IS NOT NULL THEN true ELSE NULL END", stored: true);
+        documents.HasIndex(x => x.ActiveProjectId).IsUnique()
+            .HasFilter("active_project_id IS NOT NULL")
+            .HasDatabaseName("documents_active_project_id_key");
 
         var revisions = model.Entity<RevisionRow>();
         revisions.ToTable("revisions", t =>
@@ -47,6 +51,11 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
             t.HasCheckConstraint("revisions_source_reference_check", "char_length(btrim(source_reference)) BETWEEN 1 AND 2000");
             t.HasCheckConstraint("revisions_content_check", "octet_length(content) BETWEEN 1 AND 262144 AND btrim(content) <> ''");
             t.HasCheckConstraint("revisions_content_hash_check", "content_hash ~ '^[0-9a-f]{64}$'");
+            t.HasCheckConstraint(
+                "revisions_project_metadata_offset_check",
+                "((project_metadata IS NULL AND content_start_offset = 0) OR " +
+                "(project_metadata IS NOT NULL AND content_start_offset > 0 AND " +
+                "content_start_offset <= octet_length(content)))");
             t.HasCheckConstraint("revisions_approved_at_check", "approved_at >= created_at");
             t.HasCheckConstraint("revisions_indexed_at_check", "indexed_at IS NULL OR (approved_at IS NOT NULL AND indexed_at >= approved_at)");
         });
@@ -59,6 +68,9 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         revisions.Property(x => x.SourceReference).HasColumnName("source_reference").IsRequired();
         revisions.Property(x => x.Content).HasColumnName("content").IsRequired();
         revisions.Property(x => x.ContentHash).HasColumnName("content_hash").IsRequired();
+        revisions.Property(x => x.ProjectMetadata).HasColumnName("project_metadata").HasColumnType("jsonb");
+        revisions.Property(x => x.ContentStartOffset).HasColumnName("content_start_offset")
+            .HasDefaultValue(0);
         revisions.Property(x => x.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         revisions.Property(x => x.ApprovedAt).HasColumnName("approved_at");
         revisions.Property(x => x.IndexedAt).HasColumnName("indexed_at");
@@ -300,6 +312,7 @@ public sealed class DocumentRow
     public Guid Id { get; set; }
     public DateTime CreatedAt { get; set; }
     public Guid? PublishedRevisionId { get; set; }
+    public string? ActiveProjectId { get; set; }
     public bool HasEverBeenPublished { get; set; }
     public bool? PublicationReady { get; private set; }
 }
@@ -314,6 +327,8 @@ public sealed class RevisionRow
     public string SourceReference { get; set; } = "";
     public string Content { get; set; } = "";
     public string ContentHash { get; set; } = "";
+    public string? ProjectMetadata { get; set; }
+    public int ContentStartOffset { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public DateTime? IndexedAt { get; set; }

@@ -133,14 +133,35 @@ public sealed class ConversationService(
         }
 
         started = Start(turn, ConversationStage.Generating);
-        var result = await AiProviderGuard.GenerateAsync(
-            languageModel, CreateProviderRequest(turn, question, focus, evidence), cancellationToken);
+        LanguageModelRequest providerRequest;
+        try
+        {
+            providerRequest = await CreateProviderRequestAsync(
+                turn, question, focus, evidence, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            diagnostics?.RetrievalFailed(ConversationFailureStage.Retrieval, exception);
+            return Failure(request, session.ConversationId, AssistantOutcome.Unavailable,
+                new ConversationEvent("knowledge", "unavailable"));
+        }
+
+        var result = await AiProviderGuard.GenerateAsync(languageModel, providerRequest, cancellationToken);
         metrics?.StageCompleted(ConversationStage.Generating, clock.GetElapsedTime(started));
         if (result.Succeeded)
         {
             metrics?.TokensUsed(result.Usage);
             Start(turn, ConversationStage.Validating);
-            return Interpret(turn, question, evidence, result);
+            try
+            {
+                return await InterpretAsync(turn, question, evidence, result, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                diagnostics?.RetrievalFailed(ConversationFailureStage.Retrieval, exception);
+                return Failure(request, session.ConversationId, AssistantOutcome.Unavailable,
+                    new ConversationEvent("knowledge", "unavailable"));
+            }
         }
 
         var failure = result.Failure!;
@@ -159,11 +180,18 @@ public sealed class ConversationService(
         return clock.GetTimestamp();
     }
 
-    private LanguageModelRequest CreateProviderRequest(
-        PendingTurn turn, ConversationQuestion question, ConversationFocus focus, FocusedEvidence evidence)
+    private async Task<LanguageModelRequest> CreateProviderRequestAsync(
+        PendingTurn turn,
+        ConversationQuestion question,
+        ConversationFocus focus,
+        FocusedEvidence evidence,
+        CancellationToken cancellationToken)
     {
-        var projects = presentations?.Eligible(question, turn.Request.Locale, evidence.Items)
-            .Select(project => new LanguageModelProject(project.Id, project.Title)).ToArray() ?? [];
+        var projects = presentations is null
+            ? []
+            : (await presentations.EligibleAsync(
+                question, turn.Request.Locale, evidence.Items, cancellationToken))
+                .Select(project => new LanguageModelProject(project.Id, project.Title)).ToArray();
         var history = turn.Session.Turns
             .Select(item => new LanguageModelTurn(item.Role == ConversationRole.Visitor, item.Text))
             .ToArray();
@@ -179,8 +207,12 @@ public sealed class ConversationService(
         };
     }
 
-    private ConversationResponse Interpret(
-        PendingTurn turn, ConversationQuestion question, FocusedEvidence evidence, LanguageModelResult result)
+    private async Task<ConversationResponse> InterpretAsync(
+        PendingTurn turn,
+        ConversationQuestion question,
+        FocusedEvidence evidence,
+        LanguageModelResult result,
+        CancellationToken cancellationToken)
     {
         switch (result.Kind)
         {
@@ -213,10 +245,14 @@ public sealed class ConversationService(
 
         var cited = sourceIds.Select(id => byId[id]).ToArray();
         var subjects = ConversationFocusResolver.Answered(question, evidence, cited);
+        var views = presentations is null
+            ? []
+            : await presentations.ResolveAsync(
+                question, turn.Request.Locale, cited, result.Presentations, cancellationToken);
         return Complete(turn, AssistantOutcome.Supported,
             [new("scope", "in_scope"), new("knowledge", "supported"), new("response", "completed")],
             new TurnTopics(subjects, question.FacetsAbout(subjects)), answer, cited,
-            views: presentations?.Resolve(question, turn.Request.Locale, cited, result.Presentations));
+            views: views);
     }
 
     private void ReportInvalidAnswer() => diagnostics?.Failure(

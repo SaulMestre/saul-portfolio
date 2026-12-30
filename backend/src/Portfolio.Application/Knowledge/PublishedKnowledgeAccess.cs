@@ -35,7 +35,23 @@ public sealed class PublishedKnowledgeAccess(
     public async Task<KnowledgeSearchResult?> SearchAsync(
         string query, string locale, IReadOnlyList<string> projectIds, CancellationToken cancellationToken)
     {
-        var subjects = projectIds.Distinct(StringComparer.Ordinal).Select(id => projects.Get(id, locale)).ToArray();
+        IReadOnlyList<string> distinctIds = projectIds.Distinct(StringComparer.Ordinal).ToArray();
+        PublicProjectDetail?[] subjects = [];
+        try
+        {
+            if (distinctIds.Count > 0)
+            {
+                var catalog = await projects.SnapshotAsync(locale, cancellationToken);
+                subjects = distinctIds.Select(id =>
+                    catalog.FirstOrDefault(item => item.Detail.Id == id)?.Detail).ToArray();
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ReportFailure(exception);
+            return new KnowledgeSearchResult(KnowledgeAccessState.Unavailable, locale, []);
+        }
+
         if (subjects.Any(project => project is null))
         {
             return null;

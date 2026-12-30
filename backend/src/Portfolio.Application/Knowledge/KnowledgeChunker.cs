@@ -16,7 +16,7 @@ public static class KnowledgeChunker
     {
         var content = revision.Content;
         var chunks = new List<KnowledgeChunk>();
-        var start = 0;
+        var start = revision.ContentStartOffset;
         while (start < content.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -37,7 +37,7 @@ public static class KnowledgeChunker
             start = hardSplit ? SafeBoundary(content, end - HardSplitOverlap) : end;
         }
 
-        KnowledgeChunk.ValidateIndex(content, chunks);
+        KnowledgeChunk.ValidateIndex(content, chunks, revision.ContentStartOffset);
         return chunks.AsReadOnly();
     }
 

@@ -201,6 +201,8 @@ function errorMessage(code: string, copy: (typeof messages)["en"]): string {
   switch (code) {
     case "invalid_encoding":
       return copy.adminInvalidEncoding;
+    case "invalid_project_metadata":
+      return copy.adminInvalidProjectMetadata;
     case "invalid_document":
       return copy.adminInvalidDocument;
     case "request_too_large":

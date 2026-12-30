@@ -1,5 +1,6 @@
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
+using Portfolio.Application.Knowledge;
 using Portfolio.Application.Projects;
 using Portfolio.Domain.Projects;
 using Portfolio.Infrastructure.Projects;
@@ -84,18 +85,43 @@ public sealed class ConversationPresentationTests
     public async Task CountAndSerializedSizeAreBounded()
     {
         var detail = new string('\u00f1', 4000);
-        var catalog = new ProjectCatalog(Enumerable.Range(0, 6).Select(index => Record($"alpha-{index}", $"Alpha {index}", detail)));
+        var catalog = new ProjectCatalog(
+            Enumerable.Range(0, 13).Select(index =>
+                Record($"alpha-{index}", $"Alpha {index}", detail)));
         var resolver = new ConversationPresentationResolver(new ProjectQueries(catalog));
         var question = ConversationQuestion.Read("Which projects are there?");
-        var ids = Enumerable.Range(0, 6).Select(index => $"alpha-{index}").ToArray();
+        var ids = Enumerable.Range(0, 13).Select(index => $"alpha-{index}").ToArray();
 
-        Assert.Empty(resolver.Resolve(question, "en", [], [new("projectList", ids)]));
-        Assert.Equal(2, resolver.Resolve(question, "en", [],
-            [new("projectList", ids[..5]), new("technologies", ids[..5]), new("projectDetail", ids[..1])]).Count);
-        Assert.Single(resolver.Resolve(question, "en", [],
-            [new("projectDetail", ids[..1]), new("projectDetail", ids[1..2])]));
-        Assert.Single(resolver.Resolve(question, "en", [],
-            [new("projectList", ids[..2]), new("projectList", ids[..2])]));
+        var accepted = resolver.Resolve(question, "en", [],
+            [new("projectList", ids[..12]), new("technologies", ids[..12])]);
+        Assert.Equal(2, accepted.Count);
+        Assert.Empty(resolver.Resolve(question, "en", [],
+            [new("projectList", ids)]));
+    }
+
+    [Fact]
+    public async Task PublishedProjectIsEligibleFromItsCitedSourceDocument()
+    {
+        var sourceDocumentId = Guid.NewGuid();
+        var reader = new PublishedProjectReader(new(sourceDocumentId));
+        var resolver = new ConversationPresentationResolver(
+            new ProjectQueries(new ProjectCatalog([]), reader));
+        var evidence = new PublishedKnowledgeItem(
+            Guid.NewGuid(),
+            sourceDocumentId,
+            Guid.NewGuid(),
+            "Generic project document",
+            "en",
+            "Approved body without the project title.");
+        var question = ConversationQuestion.Read("Tell me about the document");
+
+        var eligible = await resolver.EligibleAsync(
+            question, "en", [evidence], CancellationToken.None);
+
+        Assert.Equal("imported-project", Assert.Single(eligible).Id);
+        reader.Projects = [];
+        Assert.Empty(await resolver.EligibleAsync(
+            question, "en", [evidence], CancellationToken.None));
     }
 
     private static ConversationHarness Harness(LanguageModelPresentation proposal, params string[] evidence) =>
@@ -123,4 +149,28 @@ public sealed class ConversationPresentationTests
     private static ProjectRecord Record(string id, string title, string detail = "Detail") => new(id, true,
         new LocalizedProject(title, $"{title} summary", detail),
         new LocalizedProject(title, $"Resumen de {title}", detail), ["React"]);
+
+    private sealed class PublishedProjectReader : IPublishedProjectReader
+    {
+        public PublishedProjectReader(SourceProject project)
+        {
+            Projects =
+            [
+                new PublishedProject(
+                    new(
+                        "imported-project",
+                        new("Imported Project", "Summary", "Detail"),
+                        new("Proyecto importado", "Resumen", "Detalle"),
+                        [".NET"]),
+                    project.DocumentId)
+            ];
+        }
+
+        public IReadOnlyList<PublishedProject> Projects { get; set; }
+
+        public Task<IReadOnlyList<PublishedProject>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Projects);
+    }
+
+    private sealed record SourceProject(Guid DocumentId);
 }

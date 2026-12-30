@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -176,7 +177,9 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             Locale = revision.Locale,
             SourceReference = revision.SourceReference,
             Content = revision.Content,
-            ContentHash = revision.ContentHash
+            ContentHash = revision.ContentHash,
+            ProjectMetadata = Serialize(revision.Project),
+            ContentStartOffset = revision.ContentStartOffset
         });
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -212,7 +215,8 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
     private static KnowledgeRevision ReadVerifiedRevision(RevisionRow row)
     {
         var revision = new KnowledgeRevision(row.DocumentId, row.Id, row.Title,
-            row.Locale, row.SourceReference, row.Content);
+            row.Locale, row.SourceReference, row.Content, Deserialize(row.ProjectMetadata),
+            row.ContentStartOffset);
         if (!string.Equals(revision.ContentHash, row.ContentHash, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Stored knowledge revision hash mismatch.");
@@ -234,18 +238,19 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         await using var context = CreateContext();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         // Keep the row lock until the entire index and readiness update commit.
-        var locked = await context.Database.SqlQuery<string>($"""
-            SELECT content AS "Value" FROM knowledge.revisions
+        var locked = await context.Database.SqlQuery<IndexSource>($"""
+            SELECT content AS "Content", content_start_offset AS "ContentStartOffset"
+            FROM knowledge.revisions
             WHERE id = {revisionId} AND approved_at IS NOT NULL AND indexed_at IS NULL
             FOR UPDATE
             """).ToListAsync(cancellationToken);
-        var content = locked.SingleOrDefault();
-        if (content is null)
+        var source = locked.SingleOrDefault();
+        if (source is null)
         {
             return false;
         }
 
-        KnowledgeChunk.ValidateIndex(content, snapshot);
+        KnowledgeChunk.ValidateIndex(source.Content, snapshot, source.ContentStartOffset);
         context.Chunks.AddRange(snapshot.Select(chunk => new ChunkRow
         {
             Id = chunk.Id,
@@ -280,6 +285,7 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             {
                 return true;
             }
+
         }
 
         return false;
@@ -289,13 +295,53 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var context = CreateContext();
-        return await context.Documents.Where(d => d.Id == documentId &&
-                context.Revisions.Any(r => r.Id == revisionId && r.DocumentId == d.Id &&
-                    r.PublicationReady == true && context.Chunks.Any(c => c.RevisionId == r.Id)))
-            .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(d => d.PublishedRevisionId, (Guid?)revisionId)
-                    .SetProperty(d => d.HasEverBeenPublished, true),
-                cancellationToken) == 1;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await context.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM knowledge.documents WHERE id = {documentId} FOR UPDATE
+            """).ToListAsync(cancellationToken);
+        if (locked.Count == 0)
+        {
+            return false;
+        }
+
+        var revision = await context.Revisions.AsNoTracking()
+            .Where(row => row.Id == revisionId && row.DocumentId == documentId &&
+                row.PublicationReady == true && context.Chunks.Any(chunk => chunk.RevisionId == row.Id))
+            .Select(row => new { row.ProjectMetadata })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (revision is null)
+        {
+            return false;
+        }
+
+        var metadata = Deserialize(revision.ProjectMetadata);
+        try
+        {
+            var changed = await context.Documents.Where(document => document.Id == documentId)
+                .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(document => document.PublishedRevisionId, (Guid?)revisionId)
+                        .SetProperty(document => document.ActiveProjectId, metadata?.Id)
+                        .SetProperty(document => document.HasEverBeenPublished, true),
+                    cancellationToken);
+            if (changed != 1)
+            {
+                return false;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw new ProjectIdConflictException(exception);
+        }
+        catch (PostgresException exception) when (
+            exception.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw new ProjectIdConflictException(exception);
+        }
     }
 
     public async Task<KnowledgeRetractionOutcome> RetractAsync(
@@ -323,7 +369,9 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
 
         await context.Documents.Where(row => row.Id == documentId)
             .ExecuteUpdateAsync(
-                setters => setters.SetProperty(row => row.PublishedRevisionId, (Guid?)null),
+                setters => setters
+                    .SetProperty(row => row.PublishedRevisionId, (Guid?)null)
+                    .SetProperty(row => row.ActiveProjectId, (string?)null),
                 cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return KnowledgeRetractionOutcome.Retracted;
@@ -362,6 +410,33 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
             row.ApprovedAt,
             row.IndexedAt);
 
+    private static string? Serialize(ProjectMetadata? metadata) =>
+        metadata is null ? null : JsonSerializer.Serialize(metadata, JsonSerializerOptions.Web);
+
+    private static ProjectMetadata? Deserialize(string? json)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var metadata = JsonSerializer.Deserialize<ProjectMetadata>(json, JsonSerializerOptions.Web)
+                ?? throw new JsonException("Project metadata is null.");
+            return new ProjectMetadata(
+                metadata.Id,
+                metadata.English,
+                metadata.Spanish,
+                metadata.Technologies,
+                metadata.Href);
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            throw new InvalidOperationException("Stored project metadata is invalid.", exception);
+        }
+    }
+
     private sealed class KnowledgeDocumentSummaryRow
     {
         public KnowledgeDocumentSummaryRow()
@@ -380,5 +455,11 @@ public sealed class PostgresKnowledgeDocumentStore(NpgsqlDataSource dataSource) 
         public DateTime CreatedAt { get; set; }
         public DateTime? ApprovedAt { get; set; }
         public DateTime? IndexedAt { get; set; }
+    }
+
+    private sealed class IndexSource
+    {
+        public string Content { get; init; } = "";
+        public int ContentStartOffset { get; init; }
     }
 }
