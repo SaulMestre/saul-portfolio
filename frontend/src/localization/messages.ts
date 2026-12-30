@@ -131,6 +131,8 @@ type Messages = {
   adminPublicationPublished: string;
   adminPublicationRetracted: string;
   adminUploadHeading: string;
+  adminUploadRevision: string;
+  adminUploadRevisionHint: string;
   adminDocumentTitle: string;
   adminSourceReference: string;
   adminDocumentFile: string;
@@ -341,6 +343,9 @@ export const messages = {
     adminPublicationPublished: "Publicada",
     adminPublicationRetracted: "Retirada",
     adminUploadHeading: "Importar documento",
+    adminUploadRevision: "Subir nueva versión",
+    adminUploadRevisionHint:
+      "La nueva versión se guardará como borrador. La versión publicada seguirá disponible hasta que publiques la nueva.",
     adminDocumentTitle: "Título",
     adminSourceReference: "Referencia de origen (opcional)",
     adminDocumentFile: "Archivo Markdown o de texto",
@@ -375,8 +380,8 @@ export const messages = {
     adminLifecycleActions: "Publicación y revisiones",
     adminPublishRevision: "Publicar revisión",
     adminPublishingRevision: "Publicando revisión…",
-    adminReindexRevision: "Preparar nueva revisión",
-    adminReindexingRevision: "Preparando revisión…",
+    adminReindexRevision: "Reindexar documento",
+    adminReindexingRevision: "Reindexando documento…",
     adminRetractDocument: "Retirar documento",
     adminRetractingDocument: "Retirando documento…",
     adminConfirmPublish: "Confirmar publicación",
@@ -551,6 +556,9 @@ export const messages = {
     adminPublicationPublished: "Published",
     adminPublicationRetracted: "Retracted",
     adminUploadHeading: "Import document",
+    adminUploadRevision: "Upload new version",
+    adminUploadRevisionHint:
+      "The new version will be saved as a draft. The published version remains available until you publish the new one.",
     adminDocumentTitle: "Title",
     adminSourceReference: "Source reference (optional)",
     adminDocumentFile: "Markdown or text file",
@@ -584,8 +592,8 @@ export const messages = {
     adminLifecycleActions: "Document lifecycle actions",
     adminPublishRevision: "Publish revision",
     adminPublishingRevision: "Publishing revision…",
-    adminReindexRevision: "Stage reindex",
-    adminReindexingRevision: "Staging reindex…",
+    adminReindexRevision: "Reindex document",
+    adminReindexingRevision: "Reindexing document…",
     adminRetractDocument: "Retract document",
     adminRetractingDocument: "Retracting document…",
     adminConfirmPublish: "Confirm publication",

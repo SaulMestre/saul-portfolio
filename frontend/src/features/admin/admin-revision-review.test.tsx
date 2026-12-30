@@ -123,7 +123,7 @@ describe("AdminRevisionReview", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm publish" }));
     expect(await screen.findByText("Published", { selector: "dd" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish revision" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Stage reindex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reindex document" })).toBeTruthy();
     expect(screen.getByText("Revision published.")).toBeTruthy();
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });

@@ -12,7 +12,8 @@ const locales = [
     confirmPublish: "Confirmar publicación",
     confirmPublishButton: "Confirmar publicación",
     published: "Revisión publicada.",
-    reindex: "Preparar nueva revisión",
+    reindex: "Reindexar documento",
+    uploadRevision: "Subir nueva versión",
     staged: "La nueva revisión está lista como borrador.",
     reviewStaged: "Revisar borrador preparado",
     retract: "Retirar documento",
@@ -36,7 +37,8 @@ const locales = [
     confirmPublish: "Confirm publication",
     confirmPublishButton: "Confirm publish",
     published: "Revision published.",
-    reindex: "Stage reindex",
+    reindex: "Reindex document",
+    uploadRevision: "Upload new version",
     staged: "A new draft is ready.",
     reviewStaged: "Review staged draft",
     retract: "Retract document",
@@ -89,6 +91,18 @@ for (const copy of locales) {
     await expect(page.getByText(copy.published)).toBeVisible();
 
     await expect(page.getByRole("button", { name: copy.publish })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: copy.reindex })).toBeEnabled();
+    await page.getByRole("link", { name: copy.uploadRevision }).click();
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/${copy.locale}/admin/documents/new\\?documentId=a7fd73f0-98d9-4ad9-9ab6-f57909af051e`,
+      ),
+    );
+    await expect(page.getByRole("heading", { name: copy.uploadRevision })).toBeVisible();
+    await expect(page.getByLabel(copy.fileLabel)).toBeVisible();
+    expect(await scanAccessibility(page)).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+    await page.goBack();
     await expect(page.getByRole("button", { name: copy.reindex })).toBeEnabled();
     await page
       .getByRole("link", {

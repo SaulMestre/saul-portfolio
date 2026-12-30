@@ -115,8 +115,9 @@ export function AdminDocumentForm({ documentId }: { documentId?: string }) {
   return (
     <section aria-labelledby="admin-upload-heading" className="space-y-6">
       <h2 id="admin-upload-heading" className="text-2xl font-semibold">
-        {copy.adminUploadHeading}
+        {documentId ? copy.adminUploadRevision : copy.adminUploadHeading}
       </h2>
+      {documentId ? <p className="text-ink-muted">{copy.adminUploadRevisionHint}</p> : null}
       <form className="space-y-5" onSubmit={(event) => void submit(event)}>
         <div className="space-y-2">
           <label className="block font-medium" htmlFor="admin-document-title">
@@ -190,7 +191,11 @@ export function AdminDocumentForm({ documentId }: { documentId?: string }) {
           disabled={isSubmitting || !requestToken}
           type="submit"
         >
-          {isSubmitting ? copy.adminImportingDocument : copy.adminImportDocument}
+          {isSubmitting
+            ? copy.adminImportingDocument
+            : documentId
+              ? copy.adminUploadRevision
+              : copy.adminImportDocument}
         </button>
       </form>
     </section>
