@@ -38,4 +38,4 @@ An independent review of the implementation reported six defects. All were repro
 | Limits | One generation attempt per request; existing evidence, rate and time limits unchanged. |
 | Rollback | Revert the feature commits. No migration, dependency or required setting was added. |
 
-Open: PostgreSQL and coverage results from CI (T009, T049), a real MCP host, model and ingress (T052, needs owner permission) and owner review (T053).
+Post-merge status (2026-12-29): T009 and T049 are satisfied by the successful required CI run on PR #52 and its merge commit; T053 is satisfied by the green checks and owner merge. T052 remains open: no external MCP client, real model or deployed ingress smoke test was run.

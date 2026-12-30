@@ -56,6 +56,7 @@ public static class AdminKnowledgeLifecycleEndpoints
                     KnowledgePublicationOutcome.ApprovalRejected => "approval_rejected",
                     KnowledgePublicationOutcome.IndexingRejected => "indexing_rejected",
                     KnowledgePublicationOutcome.PublicationRejected => "publication_rejected",
+                    KnowledgePublicationOutcome.ProjectIdConflict => "project_id_conflict",
                     KnowledgePublicationOutcome.Published => "published",
                     _ => throw new ArgumentOutOfRangeException(nameof(result))
                 };

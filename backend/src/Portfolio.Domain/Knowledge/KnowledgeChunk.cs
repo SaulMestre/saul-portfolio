@@ -6,14 +6,18 @@ public sealed record KnowledgeChunk(Guid Id, int Ordinal, int StartOffset, int E
     public const int MaximumChunks = 1024;
     public const int MaximumPassageLength = 8000;
 
-    public static void ValidateIndex(string content, IReadOnlyList<KnowledgeChunk> chunks)
+    public static void ValidateIndex(
+        string content,
+        IReadOnlyList<KnowledgeChunk> chunks,
+        int contentStartOffset = 0)
     {
-        if (chunks.Count is < 1 or > MaximumChunks)
+        if (contentStartOffset < 0 || contentStartOffset > content.Length ||
+            chunks.Count is < 1 or > MaximumChunks)
         {
             throw new ArgumentException("Invalid knowledge chunk count.", nameof(chunks));
         }
 
-        var coveredUntil = 0;
+        var coveredUntil = contentStartOffset;
         var ids = new HashSet<Guid>();
         for (var index = 0; index < chunks.Count; index++)
         {

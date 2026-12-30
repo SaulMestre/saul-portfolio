@@ -1,4 +1,5 @@
 using Portfolio.Application.Projects;
+using Portfolio.Domain.Knowledge;
 using Portfolio.Domain.Projects;
 using Portfolio.Infrastructure.Projects;
 using Xunit;
@@ -85,5 +86,71 @@ public sealed class ProjectCatalogTests
         Assert.Equal("Professional portfolio", project.Title);
         Assert.Null(project.Href);
         Assert.Equal("Portfolio profesional", Assert.Single(approved.List("es").Projects).Title);
+    }
+
+    [Fact]
+    public async Task PublishedProjectsMergeOverrideAndOrderWithoutPerProjectCodeChanges()
+    {
+        var reader = new FakePublishedProjectReader(
+            new PublishedProject(Metadata("sample", "Published title"), Guid.NewGuid()),
+            new PublishedProject(Metadata("new-project", "Imported title"), Guid.NewGuid()));
+        var queries = new ProjectQueries(
+            new ProjectCatalog([Sample("sample"), Sample("legacy")]),
+            reader);
+
+        var list = await queries.ListAsync("en", CancellationToken.None);
+
+        Assert.Equal(["legacy", "new-project", "sample"], list.Projects.Select(project => project.Id));
+        Assert.Equal("Imported title", list.Projects[1].Title);
+        Assert.Equal("Published title", list.Projects[2].Title);
+    }
+
+    [Fact]
+    public async Task UnconfiguredAndFailingPublishedReadersBehaveExplicitly()
+    {
+        var fallback = new ProjectQueries(new ProjectCatalog([Sample()]));
+        Assert.Equal("sample", Assert.Single((await fallback.ListAsync("en", CancellationToken.None)).Projects).Id);
+
+        var failing = new ProjectQueries(
+            new ProjectCatalog([Sample()]),
+            new FakePublishedProjectReader(new InvalidOperationException("synthetic read failure")));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => failing.ListAsync("en", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PublishedProjectsAreBoundedToFifty()
+    {
+        var projects = Enumerable.Range(0, 51)
+            .Select(index => new PublishedProject(
+                Metadata($"published-{index}", $"Project {index}"),
+                Guid.NewGuid()))
+            .ToArray();
+        var queries = new ProjectQueries(new ProjectCatalog([]), new FakePublishedProjectReader(projects));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => queries.ListAsync("en", CancellationToken.None));
+    }
+
+    private static ProjectMetadata Metadata(string id, string title) => new(
+        id,
+        new(title, "Summary", "Detail"),
+        new(title, "Resumen", "Detalle"),
+        ["React"]);
+
+    private sealed class FakePublishedProjectReader : IPublishedProjectReader
+    {
+        private readonly IReadOnlyList<PublishedProject> projects = [];
+        private readonly Exception? failure;
+
+        public FakePublishedProjectReader(params PublishedProject[] projects) => this.projects = projects;
+
+        public FakePublishedProjectReader(Exception failure) =>
+            this.failure = failure;
+
+        public Task<IReadOnlyList<PublishedProject>> ListAsync(CancellationToken cancellationToken) =>
+            failure is null
+                ? Task.FromResult(projects)
+                : Task.FromException<IReadOnlyList<PublishedProject>>(failure);
     }
 }

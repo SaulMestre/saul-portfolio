@@ -280,6 +280,8 @@ function errorMessage(code: string, copy: (typeof messages)["en"]): string {
       return copy.adminIndexingRejected;
     case "publication_rejected":
       return copy.adminPublicationRejected;
+    case "project_id_conflict":
+      return copy.adminProjectIdConflict;
     case "revision_not_approved":
       return copy.adminReindexNeedsApproval;
     case "document_not_found":

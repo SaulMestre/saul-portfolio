@@ -77,6 +77,27 @@ public sealed class AdminKnowledgeImportEndpointTests
     }
 
     [Fact]
+    public async Task InvalidProjectMetadataDoesNotCreateADraft()
+    {
+        await using var app = await StartTestApp();
+        using var client = CreateClient(app);
+        var owner = await SignInAsync(client, 123456);
+        using var request = CreateImportRequest(owner, Guid.NewGuid(), Encoding.UTF8.GetBytes("""
+            ---
+            project:
+              id: INVALID
+            ---
+            # Synthetic body
+            """));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_project_metadata", await ReadCodeAsync(response));
+        Assert.Empty(app.Services.GetRequiredService<FakeKnowledgeDocumentStore>().Revisions);
+    }
+
+    [Fact]
     public async Task ImportNormalizesMissingSourceAndReplaysOneDraft()
     {
         await using var app = await StartTestApp();

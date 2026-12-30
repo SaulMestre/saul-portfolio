@@ -168,6 +168,7 @@ describe("AdminDocumentForm", () => {
 
   it.each([
     ["invalid_document", "Review the document details and content."],
+    ["invalid_project_metadata", "Review the project metadata at the start of the document."],
     ["request_too_large", "The file cannot exceed 256 KiB."],
     ["idempotency_conflict", "The request changed. Submit again to create a new revision."],
     ["admin_unavailable", "The document service is unavailable. Try again later."],

@@ -178,3 +178,24 @@ Decisions and alternatives are recorded in [ADR 012](adr/012-conversational-inte
 - **Project views**: `ConversationPresentationResolver` accepts only allowlisted kinds and identifiers and hydrates them from `ProjectQueries`. The React components in `frontend/src/features/projects` are shared by the chat and the MCP view; each host injects its own detail loading. The website reads one project through the same-origin `/api/projects/{id}` route, which checks publication on every request.
 - **Progress and failures**: `ConversationEventStream` sends stages that started and one terminal frame. The proxy validates and rewrites every frame. Each accepted request makes at most one generation attempt, and retries are manual.
 - **Metrics**: outcome, locale, stage duration and aggregate token counts only.
+
+### Document-backed project cards
+
+Markdown knowledge imports may carry optional validated YAML project frontmatter.
+The immutable revision retains the original document and validated metadata, while
+chunking and retrieval use only the body. Publishing a revision atomically selects
+its project metadata; retraction clears it. A partial unique index prevents two
+published documents from claiming the same project identifier.
+
+The restricted public data source reads the
+`knowledge.published_projects` security-barrier view. `ProjectQueries` merges
+that projection with the legacy static catalog, with published document values
+taking precedence. HTTP, MCP and conversation presentation therefore share one
+asynchronous catalog. If the published reader is not configured, the static
+compatibility seed remains available; a configured reader failure is surfaced.
+New project documents do not require frontend or backend source changes.
+
+The migration must be applied and the public read role granted `SELECT` on the
+new view before deploying code that reads it. See the
+[knowledge operations guide](knowledge-operations.md) for the operator sequence
+and rollback boundary.

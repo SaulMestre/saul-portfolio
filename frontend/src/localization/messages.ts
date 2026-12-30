@@ -143,6 +143,7 @@ type Messages = {
   adminInvalidFileType: string;
   adminFileTooLarge: string;
   adminInvalidEncoding: string;
+  adminInvalidProjectMetadata: string;
   adminInvalidDocument: string;
   adminIdempotencyConflict: string;
   adminImportUnavailable: string;
@@ -181,6 +182,7 @@ type Messages = {
   adminApprovalRejected: string;
   adminIndexingRejected: string;
   adminPublicationRejected: string;
+  adminProjectIdConflict: string;
   adminOperationConflict: string;
   adminReindexNeedsApproval: string;
   adminDocumentNotFound: string;
@@ -351,6 +353,7 @@ export const messages = {
     adminInvalidFileType: "Elige un archivo Markdown o de texto sin formato.",
     adminFileTooLarge: "El archivo no puede superar los 256 KiB.",
     adminInvalidEncoding: "El archivo debe tener una codificación UTF-8 válida.",
+    adminInvalidProjectMetadata: "Revisa los metadatos del proyecto al principio del documento.",
     adminInvalidDocument: "Revisa los datos y el contenido del documento.",
     adminIdempotencyConflict:
       "La solicitud cambió. Vuelve a enviarla para crear una nueva revisión.",
@@ -393,6 +396,7 @@ export const messages = {
     adminApprovalRejected: "No se pudo aprobar la revisión.",
     adminIndexingRejected: "No se pudo indexar la revisión.",
     adminPublicationRejected: "No se pudo publicar la revisión.",
+    adminProjectIdConflict: "Ya existe un proyecto publicado con este identificador.",
     adminOperationConflict: "El documento ha cambiado. Actualiza la página e inténtalo de nuevo.",
     adminReindexNeedsApproval: "Aprueba la revisión antes de preparar otra.",
     adminDocumentNotFound: "No se encontró el documento.",
@@ -559,6 +563,7 @@ export const messages = {
     adminInvalidFileType: "Choose a Markdown or plain-text file.",
     adminFileTooLarge: "The file cannot exceed 256 KiB.",
     adminInvalidEncoding: "The file must use valid UTF-8 encoding.",
+    adminInvalidProjectMetadata: "Review the project metadata at the start of the document.",
     adminInvalidDocument: "Review the document details and content.",
     adminIdempotencyConflict: "The request changed. Submit again to create a new revision.",
     adminImportUnavailable: "The document service is unavailable. Try again later.",
@@ -600,6 +605,7 @@ export const messages = {
     adminApprovalRejected: "The revision could not be approved.",
     adminIndexingRejected: "The revision could not be indexed.",
     adminPublicationRejected: "The revision could not be published.",
+    adminProjectIdConflict: "A published project already uses this project identifier.",
     adminOperationConflict: "The document changed. Refresh and try again.",
     adminReindexNeedsApproval: "Approve the revision before staging another one.",
     adminDocumentNotFound: "This document was not found.",

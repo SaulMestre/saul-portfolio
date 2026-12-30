@@ -41,4 +41,17 @@ public sealed class KnowledgeDomainTests
         Assert.Throws<ArgumentException>(() => KnowledgeChunk.ValidateIndex(content, [first with { EndOffset = 8 }]));
         Assert.Throws<ArgumentException>(() => KnowledgeChunk.ValidateIndex("😀", [new(Guid.NewGuid(), 0, 0, 1, "\uD83D")]));
     }
+
+    [Fact]
+    public void IndexValidationCanStartAtTheKnowledgeBody()
+    {
+        const string content = "---\nmetadata\n---\nbody";
+        var chunk = new KnowledgeChunk(Guid.NewGuid(), 0, 17, content.Length, "body");
+
+        KnowledgeChunk.ValidateIndex(content, [chunk], 17);
+
+        Assert.Throws<ArgumentException>(() => KnowledgeChunk.ValidateIndex(content, [chunk], 0));
+        Assert.Throws<ArgumentException>(() =>
+            KnowledgeChunk.ValidateIndex(content, [chunk], content.Length + 1));
+    }
 }

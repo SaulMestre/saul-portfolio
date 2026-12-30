@@ -16,12 +16,52 @@ using Portfolio.Application.Knowledge;
 using Portfolio.Domain.Knowledge;
 using Portfolio.Infrastructure.Administration;
 using Portfolio.Infrastructure.Knowledge;
+using Portfolio.Infrastructure.Projects;
 using Xunit;
 
 namespace Portfolio.Tests;
 
 public sealed class AdminKnowledgeLifecycleIntegrationTests
 {
+    [Fact]
+    public async Task DuplicateProjectIdentifierReturnsConflictWithoutReplacingPublication()
+    {
+        await using var operatorSource = OpenTestSource("KNOWLEDGE_TEST_OPERATOR");
+        await using var readerSource = OpenTestSource("KNOWLEDGE_TEST_READER");
+        await using var app = await StartTestApp(GetTestConnectionString("KNOWLEDGE_TEST_OPERATOR"));
+        using var client = CreateClient(app);
+        var owner = await SignInAsync(client);
+        var store = new PostgresKnowledgeDocumentStore(operatorSource);
+        var projects = new PostgresPublishedProjectReader(readerSource);
+        var metadata = new ProjectMetadata(
+            "endpoint-conflict",
+            new("Endpoint project", "Summary", "Detail"),
+            new("Proyecto de endpoint", "Resumen", "Detalle"),
+            [".NET"]);
+        const string content = "---\nproject metadata\n---\nApproved body.";
+        var first = ProjectRevision(Guid.NewGuid(), metadata, content);
+        var second = ProjectRevision(Guid.NewGuid(), metadata, content);
+        await store.AppendDraftAsync(first, CancellationToken.None);
+        await store.AppendDraftAsync(second, CancellationToken.None);
+        Assert.True(await store.ApproveAsync(first.Id, CancellationToken.None));
+        Assert.True(await store.StoreIndexAsync(
+            first.Id,
+            KnowledgeChunker.Split(first, CancellationToken.None),
+            CancellationToken.None));
+        Assert.True(await store.PublishAsync(first.DocumentId, first.Id, CancellationToken.None));
+
+        using var response = await SendActionAsync(
+            client,
+            owner,
+            Guid.NewGuid(),
+            PublishPath(second.DocumentId, second.Id));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("project_id_conflict", await ReadCodeAsync(response));
+        var published = Assert.Single(await projects.ListAsync(CancellationToken.None),
+            project => project.Metadata.Id == metadata.Id);
+        Assert.Equal(first.DocumentId, published.SourceDocumentId);
+    }
     [Fact]
     public async Task PublishReindexAndRetractAreConfirmedIdempotentAndRespectPublicVisibility()
     {
@@ -303,6 +343,19 @@ public sealed class AdminKnowledgeLifecycleIntegrationTests
 
     private static KnowledgeRevision Revision(Guid documentId, string content) =>
         new(documentId, Guid.NewGuid(), "Synthetic lifecycle document", "en", "owner-upload", content);
+
+    private static KnowledgeRevision ProjectRevision(
+        Guid documentId,
+        ProjectMetadata metadata,
+        string content) => new(
+            documentId,
+            Guid.NewGuid(),
+            "Synthetic project document",
+            "en",
+            "owner-upload",
+            content,
+            metadata,
+            content.IndexOf("Approved", StringComparison.Ordinal));
 
     private static string PublishPath(Guid documentId, Guid revisionId) =>
         $"/api/admin/knowledge/documents/{documentId}/revisions/{revisionId}/publish";

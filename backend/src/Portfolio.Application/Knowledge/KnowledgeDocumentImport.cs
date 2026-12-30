@@ -47,7 +47,10 @@ public static class KnowledgeDocumentImport
         }
 
         text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var frontmatter = string.Equals(extension, ".md", StringComparison.OrdinalIgnoreCase)
+            ? ProjectFrontmatter.Parse(text)
+            : ProjectFrontmatterResult.None;
         return new KnowledgeRevision(request.DocumentId, request.RevisionId, request.Title,
-            request.Locale, request.SourceReference, text);
+            request.Locale, request.SourceReference, text, frontmatter.Project, frontmatter.ContentStartOffset);
     }
 }

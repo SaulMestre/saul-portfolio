@@ -22,24 +22,51 @@ public static class ProjectEndpoints
         return Results.File(stream, "application/json");
     }
 
-    private static IResult List(string? locale, ProjectQueries queries)
+    private static async Task<IResult> List(
+        string? locale,
+        ProjectQueries queries,
+        ILogger<Program> logger,
+        CancellationToken cancellationToken)
     {
         if (locale is null || !ProjectRules.IsValidLocale(locale))
         {
             return Results.Problem(statusCode: 400, title: "Invalid locale");
         }
 
-        return Results.Ok(queries.List(locale));
+        try
+        {
+            return Results.Ok(await queries.ListAsync(locale, cancellationToken));
+        }
+        catch (Exception exception) when (
+            exception is Npgsql.NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            logger.LogWarning("The public project catalog could not be read.");
+            return Results.Problem(statusCode: 503, title: "Project catalog unavailable");
+        }
     }
 
-    private static IResult Get(string id, string? locale, ProjectQueries queries)
+    private static async Task<IResult> Get(
+        string id,
+        string? locale,
+        ProjectQueries queries,
+        ILogger<Program> logger,
+        CancellationToken cancellationToken)
     {
         if (locale is null || !ProjectRules.IsValidLocale(locale) || !ProjectRules.IsValidId(id))
         {
             return Results.Problem(statusCode: 400, title: "Invalid project query");
         }
 
-        var project = queries.Get(id, locale);
-        return project is null ? Results.NotFound() : Results.Ok(project);
+        try
+        {
+            var project = await queries.GetAsync(id, locale, cancellationToken);
+            return project is null ? Results.NotFound() : Results.Ok(project);
+        }
+        catch (Exception exception) when (
+            exception is Npgsql.NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            logger.LogWarning("A public project could not be read.");
+            return Results.Problem(statusCode: 503, title: "Project catalog unavailable");
+        }
     }
 }

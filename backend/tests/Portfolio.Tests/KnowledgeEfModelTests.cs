@@ -33,12 +33,13 @@ public sealed class KnowledgeEfModelTests
     {
         using var context = new PortfolioDbContextFactory().CreateDbContext([]);
         var migrations = context.Database.GetMigrations().ToArray();
-        Assert.Equal(5, migrations.Length);
+        Assert.Equal(6, migrations.Length);
         Assert.EndsWith("_InitialKnowledge", migrations[0], StringComparison.Ordinal);
         Assert.EndsWith("_Administration", migrations[1], StringComparison.Ordinal);
         Assert.EndsWith("_PublicationHistory", migrations[2], StringComparison.Ordinal);
         Assert.EndsWith("_AuditRetention", migrations[3], StringComparison.Ordinal);
         Assert.EndsWith("_AdminMfa", migrations[4], StringComparison.Ordinal);
+        Assert.EndsWith("_ProjectDocumentMetadata", migrations[5], StringComparison.Ordinal);
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migrator = context.GetService<IMigrator>();
@@ -58,6 +59,9 @@ public sealed class KnowledgeEfModelTests
         Assert.Contains("CREATE SCHEMA administration", up, StringComparison.Ordinal);
         Assert.Contains("REVOKE ALL ON SCHEMA administration FROM PUBLIC", up, StringComparison.Ordinal);
         Assert.Contains("audit_events_append_only", up, StringComparison.Ordinal);
+        Assert.Contains("knowledge.published_projects", up, StringComparison.Ordinal);
+        Assert.Contains("documents_active_project_id_key", up, StringComparison.Ordinal);
+        Assert.Contains("revisions_project_metadata_offset_check", up, StringComparison.Ordinal);
 
         Assert.Contains("documents_publication_history_check", up, StringComparison.Ordinal);
         Assert.Contains("prune_audit_events", up, StringComparison.Ordinal);

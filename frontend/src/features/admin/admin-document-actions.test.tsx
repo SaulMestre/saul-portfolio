@@ -123,6 +123,7 @@ describe("AdminDocumentActions", () => {
     ["approval_rejected", "The revision could not be approved."],
     ["indexing_rejected", "The revision could not be indexed."],
     ["publication_rejected", "The revision could not be published."],
+    ["project_id_conflict", "A published project already uses this project identifier."],
     ["operation_conflict", "The document changed. Refresh and try again."],
     ["revision_not_approved", "Approve the revision before staging another one."],
     ["revision_not_found", "This revision was not found."],

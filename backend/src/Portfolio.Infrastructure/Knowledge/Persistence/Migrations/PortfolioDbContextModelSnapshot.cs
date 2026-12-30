@@ -18,7 +18,7 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210183000_AdminMfa";
+    public override string LastMigrationId => "20261230090000_ProjectDocumentMetadata";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -141,91 +141,6 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaChallengeRow", b =>
-            {
-                b.Property<string>("ChallengeKeyHash")
-                    .HasMaxLength(64)
-                    .HasColumnType("character varying(64)")
-                    .HasColumnName("challenge_key_hash");
-
-                b.Property<DateTimeOffset?>("ConsumedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("consumed_at");
-
-                b.Property<int>("CredentialVersion")
-                    .HasColumnType("integer")
-                    .HasColumnName("credential_version");
-
-                b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("expires_at");
-
-                b.Property<DateTimeOffset>("IssuedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("issued_at");
-
-                b.Property<long>("OwnerGitHubId")
-                    .HasColumnType("bigint")
-                    .HasColumnName("owner_github_id");
-
-                b.HasKey("ChallengeKeyHash")
-                    .HasName("mfa_challenges_pkey");
-
-                b.HasIndex("ExpiresAt")
-                    .HasDatabaseName("mfa_challenges_expires_at_idx");
-
-                b.HasIndex("OwnerGitHubId");
-
-                b.ToTable("mfa_challenges", "administration", t =>
-                    {
-                        t.HasCheckConstraint("mfa_challenges_consumed_check", "consumed_at IS NULL OR consumed_at >= issued_at");
-
-                        t.HasCheckConstraint("mfa_challenges_key_hash_check", "challenge_key_hash ~ '^[0-9a-f]{64}$'");
-
-                        t.HasCheckConstraint("mfa_challenges_lifetime_check", "expires_at > issued_at AND expires_at <= issued_at + interval '5 minutes'");
-
-                        t.HasCheckConstraint("mfa_challenges_owner_check", "owner_github_id > 0");
-
-                        t.HasCheckConstraint("mfa_challenges_version_check", "credential_version > 0");
-                    });
-            });
-
-        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaOwnerStateRow", b =>
-            {
-                b.Property<long>("OwnerGitHubId")
-                    .HasColumnType("bigint")
-                    .HasColumnName("owner_github_id");
-
-                b.Property<int>("CredentialVersion")
-                    .HasColumnType("integer")
-                    .HasColumnName("credential_version");
-
-                b.PrimitiveCollection<DateTimeOffset[]>("FailureTimestamps")
-                    .IsRequired()
-                    .HasColumnType("timestamp with time zone[]")
-                    .HasColumnName("failure_timestamps");
-
-                b.Property<long?>("LastAcceptedTimeStep")
-                    .HasColumnType("bigint")
-                    .HasColumnName("last_accepted_time_step");
-
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("updated_at");
-
-                b.HasKey("OwnerGitHubId")
-                    .HasName("mfa_owner_state_pkey");
-
-                b.ToTable("mfa_owner_state", "administration", t =>
-                    {
-                        t.HasCheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
-
-                        t.HasCheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
-
-                        t.HasCheckConstraint("mfa_owner_state_window_check", "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
-                    });
-            });
-
         modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.IdempotencyRecordRow", b =>
             {
                 b.Property<Guid>("RecordId")
@@ -319,6 +234,91 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaChallengeRow", b =>
+            {
+                b.Property<string>("ChallengeKeyHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("challenge_key_hash");
+
+                b.Property<DateTimeOffset?>("ConsumedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("consumed_at");
+
+                b.Property<int>("CredentialVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("credential_version");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<DateTimeOffset>("IssuedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("issued_at");
+
+                b.Property<long>("OwnerGitHubId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("owner_github_id");
+
+                b.HasKey("ChallengeKeyHash")
+                    .HasName("mfa_challenges_pkey");
+
+                b.HasIndex("ExpiresAt")
+                    .HasDatabaseName("mfa_challenges_expires_at_idx");
+
+                b.HasIndex("OwnerGitHubId");
+
+                b.ToTable("mfa_challenges", "administration", t =>
+                    {
+                        t.HasCheckConstraint("mfa_challenges_consumed_check", "consumed_at IS NULL OR consumed_at >= issued_at");
+
+                        t.HasCheckConstraint("mfa_challenges_key_hash_check", "challenge_key_hash ~ '^[0-9a-f]{64}$'");
+
+                        t.HasCheckConstraint("mfa_challenges_lifetime_check", "expires_at > issued_at AND expires_at <= issued_at + interval '5 minutes'");
+
+                        t.HasCheckConstraint("mfa_challenges_owner_check", "owner_github_id > 0");
+
+                        t.HasCheckConstraint("mfa_challenges_version_check", "credential_version > 0");
+                    });
+            });
+
+        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaOwnerStateRow", b =>
+            {
+                b.Property<long>("OwnerGitHubId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("owner_github_id");
+
+                b.Property<int>("CredentialVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("credential_version");
+
+                b.Property<DateTimeOffset[]>("FailureTimestamps")
+                    .IsRequired()
+                    .HasColumnType("timestamp with time zone[]")
+                    .HasColumnName("failure_timestamps");
+
+                b.Property<long?>("LastAcceptedTimeStep")
+                    .HasColumnType("bigint")
+                    .HasColumnName("last_accepted_time_step");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("OwnerGitHubId")
+                    .HasName("mfa_owner_state_pkey");
+
+                b.ToTable("mfa_owner_state", "administration", t =>
+                    {
+                        t.HasCheckConstraint("mfa_owner_state_owner_check", "owner_github_id > 0");
+
+                        t.HasCheckConstraint("mfa_owner_state_version_check", "credential_version > 0");
+
+                        t.HasCheckConstraint("mfa_owner_state_window_check", "cardinality(failure_timestamps) BETWEEN 0 AND 5 AND array_position(failure_timestamps, NULL) IS NULL");
+                    });
+            });
+
         modelBuilder.Entity("Portfolio.Infrastructure.Knowledge.Persistence.ChunkRow", b =>
             {
                 b.Property<Guid>("Id")
@@ -376,21 +376,15 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaChallengeRow", b =>
-            {
-                b.HasOne("Portfolio.Infrastructure.Administration.Persistence.MfaOwnerStateRow", null)
-                    .WithMany()
-                    .HasForeignKey("OwnerGitHubId")
-                    .OnDelete(DeleteBehavior.NoAction)
-                    .IsRequired()
-                    .HasConstraintName("mfa_challenges_owner_github_id_fkey");
-            });
-
         modelBuilder.Entity("Portfolio.Infrastructure.Knowledge.Persistence.DocumentRow", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<string>("ActiveProjectId")
+                    .HasColumnType("text")
+                    .HasColumnName("active_project_id");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
@@ -401,8 +395,8 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("HasEverBeenPublished")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("boolean")
-                    .HasColumnName("has_ever_been_published")
-                    .HasDefaultValue(false);
+                    .HasDefaultValue(false)
+                    .HasColumnName("has_ever_been_published");
 
                 b.Property<bool?>("PublicationReady")
                     .ValueGeneratedOnAddOrUpdate()
@@ -416,6 +410,11 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("documents_pkey");
+
+                b.HasIndex("ActiveProjectId")
+                    .IsUnique()
+                    .HasDatabaseName("documents_active_project_id_key")
+                    .HasFilter("active_project_id IS NOT NULL");
 
                 b.ToTable("documents", "knowledge", t =>
                     {
@@ -522,6 +521,12 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("content_hash");
 
+                b.Property<int>("ContentStartOffset")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0)
+                    .HasColumnName("content_start_offset");
+
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("timestamp with time zone")
@@ -540,6 +545,10 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text")
                     .HasColumnName("locale");
+
+                b.Property<string>("ProjectMetadata")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("project_metadata");
 
                 b.Property<bool?>("PublicationReady")
                     .ValueGeneratedOnAddOrUpdate()
@@ -584,12 +593,24 @@ partial class PortfolioDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("revisions_locale_check", "locale IN ('es', 'en')");
 
+                        t.HasCheckConstraint("revisions_project_metadata_offset_check", "((project_metadata IS NULL AND content_start_offset = 0) OR (project_metadata IS NOT NULL AND content_start_offset > 0 AND content_start_offset <= octet_length(content)))");
+
                         t.HasCheckConstraint("revisions_revision_number_check", "revision_number > 0");
 
                         t.HasCheckConstraint("revisions_source_reference_check", "char_length(btrim(source_reference)) BETWEEN 1 AND 2000");
 
                         t.HasCheckConstraint("revisions_title_check", "char_length(btrim(title)) BETWEEN 1 AND 200");
                     });
+            });
+
+        modelBuilder.Entity("Portfolio.Infrastructure.Administration.Persistence.MfaChallengeRow", b =>
+            {
+                b.HasOne("Portfolio.Infrastructure.Administration.Persistence.MfaOwnerStateRow", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerGitHubId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("mfa_challenges_owner_github_id_fkey");
             });
 
         modelBuilder.Entity("Portfolio.Infrastructure.Knowledge.Persistence.ChunkRow", b =>

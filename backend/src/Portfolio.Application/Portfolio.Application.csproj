@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Portfolio.Domain/Portfolio.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
 </Project>

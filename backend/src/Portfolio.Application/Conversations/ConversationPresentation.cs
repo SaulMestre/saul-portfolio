@@ -52,7 +52,7 @@ public sealed record ProjectTechnologiesResult(IReadOnlyList<ProjectTechnologies
 public sealed class ConversationPresentationResolver(ProjectQueries projects)
 {
     public const int MaximumViews = 2;
-    public const int MaximumProjects = 5;
+    public const int MaximumProjects = 12;
     public const int MaximumBytes = 32 * 1024;
 
     /// <summary>Projects that evidence mentions, or the catalog when the visitor explicitly asks for it.</summary>
@@ -87,6 +87,87 @@ public sealed class ConversationPresentationResolver(ProjectQueries projects)
             }
 
             var size = JsonSerializer.SerializeToUtf8Bytes(view.Payload, JsonSerializerOptions.Web).Length;
+            if (size <= remainingBytes)
+            {
+                views.Add(view);
+                remainingBytes -= size;
+            }
+        }
+
+        return views;
+    }
+
+    public async Task<IReadOnlyList<PublicProjectSummary>> EligibleAsync(
+        ConversationQuestion question,
+        string locale,
+        IReadOnlyList<PublishedKnowledgeItem> evidence,
+        CancellationToken cancellationToken)
+    {
+        var published = await projects.SnapshotAsync(locale, cancellationToken);
+        var eligible = question.AsksForCatalog
+            ? published
+            : published.Where(project => evidence.Any(item =>
+                project.SourceDocumentId == item.DocumentId ||
+                Mentions(item, project.Detail.Title))).ToArray();
+        return eligible.Select(item => new PublicProjectSummary(
+            item.Detail.Id, item.Detail.Title, item.Detail.Summary, item.Detail.Href)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<PresentationView>> ResolveAsync(
+        ConversationQuestion question,
+        string locale,
+        IReadOnlyList<PublishedKnowledgeItem> cited,
+        IReadOnlyList<LanguageModelPresentation> proposals,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await projects.SnapshotAsync(locale, cancellationToken);
+        var eligibleItems = question.AsksForCatalog
+            ? snapshot
+            : snapshot.Where(project => cited.Any(item =>
+                project.SourceDocumentId == item.DocumentId ||
+                Mentions(item, project.Detail.Title))).ToArray();
+        var eligible = eligibleItems.ToDictionary(
+            item => item.Detail.Id,
+            item => new PublicProjectSummary(
+                item.Detail.Id,
+                item.Detail.Title,
+                item.Detail.Summary,
+                item.Detail.Href),
+            StringComparer.Ordinal);
+        var details = eligibleItems.ToDictionary(item => item.Detail.Id, item => item.Detail, StringComparer.Ordinal);
+        var views = new List<PresentationView>(MaximumViews);
+        var remainingBytes = MaximumBytes;
+        foreach (var proposal in proposals.DistinctBy(item => (item.Kind, string.Join(' ', item.ProjectIds))))
+        {
+            if (views.Count == MaximumViews)
+            {
+                break;
+            }
+
+            var ids = proposal.ProjectIds.Distinct(StringComparer.Ordinal).ToArray();
+            if (ids.Length is 0 or > MaximumProjects || !ids.All(eligible.ContainsKey))
+            {
+                continue;
+            }
+
+            PresentationView? view = proposal.Kind switch
+            {
+                ProjectListView.WireKind => new ProjectListView(new ProjectListResult(
+                    locale, ids.Select(id => eligible[id]).ToArray())),
+                ProjectDetailView.WireKind when ids.Length == 1 =>
+                    new ProjectDetailView(details[ids[0]]),
+                TechnologiesView.WireKind => new TechnologiesView(new ProjectTechnologiesResult(
+                    ids.Select(id => new ProjectTechnologies(
+                        id, details[id].Title, details[id].Technologies)).ToArray())),
+                _ => null
+            };
+            if (view is null)
+            {
+                continue;
+            }
+
+            var size = JsonSerializer.SerializeToUtf8Bytes(
+                view.Payload, JsonSerializerOptions.Web).Length;
             if (size <= remainingBytes)
             {
                 views.Add(view);

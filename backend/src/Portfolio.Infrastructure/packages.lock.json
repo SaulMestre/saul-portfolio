@@ -260,10 +260,16 @@
           "System.Composition.Runtime": "10.0.1"
         }
       },
+      "YamlDotNet": {
+        "type": "Transitive",
+        "resolved": "18.1.2",
+        "contentHash": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w=="
+      },
       "portfolio.application": {
         "type": "Project",
         "dependencies": {
-          "Portfolio.Domain": "[1.0.0, )"
+          "Portfolio.Domain": "[1.0.0, )",
+          "YamlDotNet": "[18.1.2, )"
         }
       },
       "portfolio.domain": {

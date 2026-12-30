@@ -2,8 +2,16 @@
 
 **Feature Branch**: `012-conversational-intelligence`  
 **Created**: 2026-12-29  
-**Status**: Approved by the owner on 2026-12-29; all user stories implemented; CI, real-host verification and owner review pending.  
+**Status**: Existing implementation merged in PR #52; amendment for document-driven project cards is being clarified and is not yet approved or implemented.
 **Input**: Improve the portfolio chat into a reliable, contextual assistant; share knowledge, contracts and React presentation with MCP wherever meaningful; support inline cards and a detail panel.
+
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: How should each new imported project provide validated card metadata? → Use structured frontmatter in the Markdown source; after implementation, importing and explicitly publishing a project document must update its card without an application code release.
+- Q: Should a project's Markdown frontmatter contain both Spanish and English card data in one document, or should separate language-specific documents be merged by a shared project ID? → One project document contains localized Spanish and English title, summary and detail fields, plus shared technologies and an optional public URL.
+- Q: If a Markdown file includes a `project` frontmatter block but its fields are invalid, should the import be rejected, while files without that block remain valid ordinary knowledge documents? → Reject the import with a specific validation error when the `project` block is invalid; a document without that block remains ordinary knowledge.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -34,6 +42,8 @@ A visitor can see project lists, details and technologies in accessible interact
 2. **Given** a suitable list or detailed view, **When** the assistant presents it, **Then** the wide-screen panel may open without stealing focus; users can dismiss or reopen it. Narrow screens use an accessible expanded view rather than obscuring the composer.
 3. **Given** an unsupported, invalid or withdrawn presentation, **When** rendering, **Then** the validated plain-text answer remains usable and no arbitrary executable content or unapproved link appears.
 4. **Given** a valid source group, **When** inspecting sources or events, **Then** the visitor sees factual retrieval/validation outcomes, not fabricated reasoning or private prompts.
+5. **Given** a Markdown knowledge document with valid bilingual project frontmatter, **When** the owner imports, reviews and explicitly publishes its revision, **Then** its canonical project data appears in the shared project catalog and cards in both locales without a code release; retracting that document removes its project from public views.
+6. **Given** a Markdown file with a `project` frontmatter block that is invalid, **When** the owner imports it, **Then** the request is rejected with a specific validation error and no draft is stored; a file without a `project` block remains a valid ordinary knowledge document.
 
 ### User Story 3 - Shared portfolio experience in MCP (Priority: P2)
 
@@ -87,6 +97,7 @@ A visitor receives useful localized progress and recoverable error states rather
 - **FR-011**: Enforce existing admission, session, input/output/evidence, deadline, proxy and rate limits across transports. No persisted transcripts, private knowledge, raw provider output/exception or visitor identifiers in logs; aggregate safe usage/latency only.
 - **FR-012**: Establish deterministic bilingual evaluation of retrieval, answer support/abstention, context and publication safety; compare baseline and candidate before owner approval for release.
 - **FR-013**: Preserve independent website, web assistant and MCP behavior, ES/EN and existing design system; test accessibility, unsupported hosts, version compatibility and regressions.
+- **FR-014**: Build document-backed project-card data from schema-validated structured frontmatter on the active published revision, never from model-generated fields. A project document provides a stable canonical ID, Spanish and English title/summary/detail, a shared bounded technology list and an optional safe HTTPS URL, following existing project contract limits. Invalid present project metadata MUST reject import with a specific validation error; absent project metadata MUST remain valid for ordinary knowledge documents. Importing and publishing a new project document updates the shared website/chat/MCP project views without a code release; unpublished or retracted revisions never appear publicly. Existing source-code catalog entries may remain as a temporary compatibility fallback during migration, but newly imported projects MUST NOT require per-project code changes. Chat project list and technology presentations MUST accept up to 12 published projects.
 
 ### Key Entities
 
@@ -94,6 +105,7 @@ A visitor receives useful localized progress and recoverable error states rather
 - Rolling conversation outline: compact canonical subjects and asked facets/outcomes, including older turns, with no free-form transcript or generated summary; temporary navigation/context aid, never evidence.
 - Evidence passage and source group: current published passage, canonical document/revision identity and safe citation.
 - Presentation: typed revisioned read-only view over approved data; independent of answer prose.
+- Project metadata: owner-reviewed structured Markdown frontmatter identifying one canonical project and its bounded bilingual card fields; malformed present metadata rejects import, while absent metadata denotes a normal knowledge document. Only the active published revision may contribute to the public project projection, and a document cannot define multiple project IDs.
 - Progress event / terminal outcome: coarse actual stage or safe final result; no reasoning trace.
 - Evaluation case: synthetic locale, context, expected evidence and acceptable outcome.
 
@@ -106,11 +118,12 @@ A visitor receives useful localized progress and recoverable error states rather
 - **SC-003**: All defined desktop/mobile keyboard flows, both locales, invalid presentation and MCP no-App fallback tests pass; shared views use the same validated project data.
 - **SC-004**: Every tested request obeys the existing deadline, rate and generation-attempt bounds; no partial or duplicate answer commits, and all modeled error paths release admission.
 - **SC-005**: Existing API/MCP compatibility tests and mandatory coverage floors pass (85% backend executable lines; 85% frontend lines, statements, functions and branches independently).
+- **SC-006**: After a valid bilingual project document is imported and published, project list/detail responses in both locales include its metadata without rebuilding or restarting the application; retraction removes it from subsequent public reads. An ordinary document without project metadata remains searchable and creates no card.
 
 ## Assumptions & Scope
 
-- Existing public knowledge, approved project catalog, Next.js/ASP.NET Core and Gemini configuration remain the sources of truth; no new model, dependency, DB migration, production setting or paid call is approved by this specification.
+- Published knowledge documents are authoritative for new project-card projections; existing project entries remain available during migration. No new model, production setting or paid call is approved. Any dependency or database migration required for the projection must be justified in the plan and approved before implementation.
 - Project list/detail and technology views are the initial allowlist. Architecture diagrams, timeline, contact and further view types can be designed later only with reviewed structured data and explicit scope; no invented project details or demo timeline facts.
 - Optional server progress is not token streaming: do not show unvalidated LLM output. External host sidebar or streaming compatibility is not guaranteed.
-- No transcript persistence, arbitrary tools, external web search, administrative operations, multi-process session store, automatic provider retries, or new monetization.
+- No transcript persistence, arbitrary tools, external web search, new administrative operations, multi-process session store, automatic provider retries, or new monetization. Project documents still require explicit owner review and publication; importing never publishes automatically.
 - Evaluation thresholds are proposed acceptance targets, not measured results; owner review of this document precedes implementation.

@@ -8,6 +8,7 @@ using Portfolio.Api.Mcp;
 using Portfolio.Application.Ai;
 using Portfolio.Application.Conversations;
 using Portfolio.Application.Knowledge;
+using Portfolio.Application.Projects;
 using Portfolio.Tests.Ai;
 using Portfolio.Tests.Conversations;
 using Xunit;
@@ -99,6 +100,24 @@ public sealed class PortfolioMcpKnowledgeTests(WebApplicationFactory<Program> fa
     }
 
     [Fact]
+    public async Task UnfilteredKnowledgeSearchDoesNotDependOnTheProjectReader()
+    {
+        var retriever = new ScriptedEvidenceRetriever();
+        retriever.Items.Add(ScriptedEvidenceRetriever.Item("Professional portfolio"));
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IPublishedProjectReader>(new FailingProjectReader());
+            services.AddSingleton<IEvidenceRetriever>(retriever);
+        }));
+        using var http = app.CreateClient();
+        await using var client = await PortfolioMcpTests.ConnectAsync(http);
+
+        var search = Structured(await Search(client, "portfolio", "en"));
+
+        Assert.Equal("supported", search.GetProperty("state").GetString());
+    }
+
+    [Fact]
     public async Task SelectedProjectIsPreferredWithinTheSameBound()
     {
         var other = Enumerable.Range(0, 6).Select(_ => ScriptedEvidenceRetriever.Item("Other subject"));
@@ -159,5 +178,12 @@ public sealed class PortfolioMcpKnowledgeTests(WebApplicationFactory<Program> fa
 
         public Task<PublishedPassage?> FetchAsync(Guid chunkId, CancellationToken cancellationToken) =>
             Task.FromException<PublishedPassage?>(new InvalidOperationException("synthetic-secret"));
+    }
+
+    private sealed class FailingProjectReader : IPublishedProjectReader
+    {
+        public Task<IReadOnlyList<PublishedProject>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromException<IReadOnlyList<PublishedProject>>(
+                new InvalidOperationException("synthetic project catalog failure"));
     }
 }
